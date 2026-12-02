@@ -1,0 +1,7 @@
+# Default reviewers for everything in this repository.
+* @Aditya-Prakash14
+
+# Trust boundary — review with extra care.
+/src/scope-guard.ts @Aditya-Prakash14
+/src/runner.ts @Aditya-Prakash14
+/src/agent-prompt.ts @Aditya-Prakash14
