@@ -2,75 +2,73 @@
 
 Published to the public npm registry as `opensecuritybot` (bin: `vapt`).
 
-## 1. Bump the version in both places
+Releases are prepared by [release-please](https://github.com/googleapis/release-please)
+(`.github/workflows/release-please.yml`): conventional commits on `main` accumulate into a
+release PR that bumps `package.json`, `src/version.ts`, `CHANGELOG.md` and the README
+version badge. Merging the release PR creates the tag and GitHub release, which triggers
+`.github/workflows/publish.yml` (npm trusted publishing via OIDC, with provenance).
 
-`package.json` and `src/version.ts` must match — a test fails if they drift.
+## 1. Merge the release PR
 
-```sh
-npm version minor --no-git-tag-version   # or patch / major
-```
+Review the proposed version and changelog in the release PR that release-please keeps open.
 
-Then edit `src/version.ts` by hand:
-
-```ts
-export const VERSION = "0.6.0";
-```
-
-Also update the static version badge near the top of `README.md`
-(`img.shields.io/badge/version-x.y.z-blue`).
+- `package.json` and `src/version.ts` must match — `test/version.test.ts` fails if they
+  drift. release-please updates both via their `x-release-please-version` markers.
+- First release after adopting release-please: fold the manual `[Unreleased]` notes into
+  the proposed entry and delete the `[Unreleased]` section.
 
 ## 2. Build and test
 
 ```sh
-npm run build && npm test
+npm run build && npm run lint && npm test
 ```
 
-Must be green (~103 tests).
+Must be green (~103 tests). `publish.yml` re-runs build + tests before publishing, so a
+failing test blocks the release even if the release PR was merged.
 
 ## 3. Inspect the tarball
 
 ```sh
-npm pack --dry-run
+npm run check:pack
 ```
 
-Confirm `dist/`, `skills/` (including `skills/audit/` and its `NOTICE.txt`),
-`README.md` and `LICENSE` are in, and nothing stray (no `src/`, `test/`,
-`examples/`) sneaks in.
+Fails if `dist/cli.js`, the bundled skills, README or LICENSE are missing from the
+tarball, or if repo-only paths (`src/`, `test/`, `examples/`, …) would be published.
+This also runs in CI and in `prepublishOnly`.
 
-## 4. Tag, release, let CI publish
+## 4. Manual release (fallback)
+
+If release-please is unavailable:
 
 ```sh
-git add -A && git commit -m "Release v0.6.0"
+npm version minor --no-git-tag-version   # or patch / major
+# edit src/version.ts and the README badge to match — release-please normally does this
+git add -A && git commit -m "chore: release vX.Y.Z"
 git push origin main
-git tag v0.6.0 && git push origin v0.6.0
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-Then create a GitHub Release for the tag. That triggers
-`.github/workflows/publish.yml`, which re-runs build + tests and publishes with
-provenance.
+Then create a GitHub Release for the tag, which triggers `publish.yml`.
 
-Note: a `release` event runs the workflow file **from the tagged commit**, not from
-`main`. Tag only after the publish workflow you want is already on that commit —
-otherwise the release uses an older workflow (this bit v0.5.0: its tag predates
-trusted publishing, so the release run failed with `ENEEDAUTH`; the package itself
-was published manually and was unaffected).
+Note: a `release` event runs the workflow file **from the tagged commit**, so tag only
+after the publish workflow you want is already on that commit.
 
 One-time setup: on npmjs.com, `opensecuritybot` → Settings → Trusted Publisher →
 GitHub Actions, owner `Aditya-Prakash14`, repository `opensecuritybot`, workflow
 `publish.yml`. After that the workflow needs **no token** — npm verifies it via OIDC.
 
-## 5. Manual publish (fallback)
+## 5. Manual publish (last resort)
 
 ```sh
 npm login
 npm publish --access public
 ```
 
-`prepublishOnly` runs `npm run build && npm test`, so a failing test blocks the
-publish. A manual publish cannot carry provenance (that is OIDC-only) and will
-prompt for a 2FA one-time password — bypass-2FA tokens are being deprecated for
-direct publishing, so expect the prompt. The same applies to `npm stage reject`
-and `npm stage approve`.
+`prepublishOnly` runs `npm run build && npm test && node scripts/check-pack.mjs`, so a
+failing test or an incomplete tarball blocks the publish. A manual publish cannot carry
+provenance (that is OIDC-only) and will prompt for a 2FA one-time password — bypass-2FA
+tokens are being deprecated for direct publishing, so expect the prompt. The same applies
+to `npm stage reject` and `npm stage approve`.
 
 ## 6. Verify
 
@@ -82,8 +80,8 @@ npx opensecuritybot skills
 
 ## Notes
 
-- A published version cannot be unpublished after 72 hours — if it is broken,
-  publish a patch instead of trying to delete it.
+- A published version cannot be unpublished after 72 hours — if it is broken, publish a
+  patch instead of trying to delete it.
 - Common failures:
   - `E401` / `ENEEDAUTH` — expired or missing token.
   - `EOTP` — npm wants a 2FA one-time password; run `npm login`.

@@ -1,5 +1,5 @@
 # Contributing to opensecuritybot (VAPT-Agent)
-# start
+
 Thank you for your interest in contributing to **opensecuritybot**!
 
 ## Development Setup
@@ -26,13 +26,15 @@ Thank you for your interest in contributing to **opensecuritybot**!
 Before submitting a PR, ensure all tests and type checks pass:
 
 ```sh
-npm test        # Runs core test suite with node:test
-npm run build   # Type-checks with tsc
+npm test              # Runs the test suite with node:test
+npm run test:coverage # Same suite with enforced coverage floors
+npm run lint          # Biome: formatting + lint
+npm run build         # Type-checks with tsc
 ```
 
 ## Architecture & Code Principles
 
-- **Zero-Dependency Philosophy**: Keep runtime dependencies minimal. Aside from `commander`, core features (ANSI formatting, HTTP streaming, IP parsing, markdown generation) use standard Node.js APIs.
+- **Zero-Dependency Philosophy**: Keep **runtime** dependencies minimal. Aside from `commander`, core features (ANSI formatting, HTTP streaming, IP parsing, markdown generation) use standard Node.js APIs. Dev tooling (TypeScript, tsx, Biome) is exempt.
 - **Safety First**:
   - All scanner findings must pass through `scope-guard.ts` before reaching the LLM reasoning layer.
   - Never emit exploit payloads or credentials in triage/report outputs.
@@ -47,8 +49,9 @@ npm run build   # Type-checks with tsc
    ```sh
    git checkout -b feature/my-new-feature
    ```
-2. Commit with descriptive messages:
+2. Commit with descriptive conventional messages (`feat:`, `fix:`, `docs:`, `ci:`, …) —
+   release-please turns these into changelog entries and version bumps:
    ```sh
    git commit -m "feat(scope): add support for IPv6 CIDR masking"
    ```
-3. Push to your fork and submit a PR against `main`. All CI checks (Node 20 & 22) must pass.
+3. Push to your fork and submit a PR against `main`. All CI checks (Node 22, 24 and 26 on Linux/macOS/Windows) must pass.
