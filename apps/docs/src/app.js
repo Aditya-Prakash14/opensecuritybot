@@ -1,7 +1,7 @@
 /* Progressive enhancement for the opensecuritybot docs. No dependencies. */
 (() => {
+  // biome-ignore lint/suspicious/noRedundantUseStrict: classic script (not a module) — strict mode is not implicit here
   "use strict";
-
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
@@ -62,7 +62,7 @@
   const languageOf = (pre) => {
     const code = pre.querySelector("code");
     const fromClass = code && (code.className.match(/language-([\w-]+)/) || [])[1];
-    const raw = pre.getAttribute("data-lang") || (code && code.getAttribute("data-lang")) || fromClass || "";
+    const raw = pre.getAttribute("data-lang") || code?.getAttribute("data-lang") || fromClass || "";
     return (raw || "shell").toLowerCase();
   };
 
@@ -97,7 +97,7 @@
           () => {
             copy.textContent = "Copy failed";
             copy.classList.add("is-error");
-          }
+          },
         )
         .finally(() => {
           clearTimeout(reset);
@@ -149,7 +149,7 @@
           const passed = links.filter(({ heading }) => heading.getBoundingClientRect().top < 120);
           if (passed.length) mark(passed[passed.length - 1].link);
         },
-        { rootMargin: "-88px 0px -70% 0px" }
+        { rootMargin: "-88px 0px -70% 0px" },
       );
       for (const { heading } of links) observer.observe(heading);
     }

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import type { Finding, Scope } from "./types.js";
 
 /** A scope file is mandatory: without a confirmed scope we refuse to process anything. */
@@ -58,7 +59,7 @@ export function scopeEntries(scope: Scope): string[] {
     }
   }
   // Exclusions travel as "!entry" so every isInScope caller enforces them.
-  for (const e of scope.exclude ?? []) if (e.trim()) out.add("!" + e.trim().replace(/^!/, ""));
+  for (const e of scope.exclude ?? []) if (e.trim()) out.add(`!${e.trim().replace(/^!/, "")}`);
   out.delete("");
   if (![...out].some((e) => !e.startsWith("!"))) {
     throw new Error(
@@ -111,8 +112,25 @@ export function hostOf(value: string): string {
   return (bracketed ? bracketed[1]! : stripPort(raw)).toLowerCase();
 }
 
-/** Exclusions ("!entry") win over inclusions. */
+/** Local source paths (e.g. `vapt audit`) are scoped as paths, never as hosts. */
+const isPathLike = (value: string): boolean => /^(~?\/|\.{1,2}\/)/.test(value.trim());
+
+/** Exclusions ("!entry") win over inclusions, for path entries as for host entries. */
 export function isInScope(target: string, entries: string[]): boolean {
+  if (isPathLike(target)) {
+    const path = normalizePath(target);
+    // A path target matches only a path entry: the same path, or a directory that contains it.
+    const matchesPath = (raw: string) => {
+      if (!isPathLike(raw)) return false;
+      const scoped = normalizePath(raw);
+      if (scoped.startsWith("/")) return path === scoped || path.startsWith(`${scoped}/`);
+      // Relative entries (`./src`, `myrepo/src`) match the same tail of an absolute target.
+      return path === scoped || path.endsWith(`/${scoped}`) || path.includes(`/${scoped}/`);
+    };
+    if (entries.some((e) => e.startsWith("!") && matchesPath(e.slice(1)))) return false;
+    return entries.some((e) => !e.startsWith("!") && matchesPath(e));
+  }
+
   const host = hostOf(target);
   const lowerTarget = target.trim().toLowerCase();
   const hit = (e: string) => matchesEntry(host, lowerTarget, e);
@@ -135,7 +153,7 @@ function matchesEntry(host: string, lowerTarget: string, entry: string): boolean
   if (!pattern) return false;
   if (pattern.startsWith("*.")) {
     const base = pattern.slice(2);
-    return host === base || host.endsWith("." + base);
+    return host === base || host.endsWith(`.${base}`);
   }
   // A bare host authorizes only itself; subdomains need an explicit *.wildcard.
   return host === pattern || lowerTarget === entry.trim().toLowerCase(); // second: non-host targets (exact strings)
@@ -146,6 +164,16 @@ export function filterInScope(findings: Finding[], entries: string[]): { inScope
   const outOfScope: Finding[] = [];
   for (const f of findings) (isInScope(f.target, entries) ? inScope : outOfScope).push(f);
   return { inScope, outOfScope };
+}
+
+/** `~`, trailing slashes and a leading `./` never change which path a scope entry means. */
+function normalizePath(value: string): string {
+  const v = value
+    .trim()
+    .replace(/^~(?=\/|$)/, homedir())
+    .replace(/\/+$/, "")
+    .replace(/^\.\//, "");
+  return v || "/";
 }
 
 /** Strip a trailing :port — but never from IPv6-shaped values (more than one colon). */
@@ -180,7 +208,7 @@ function cidrOf(entry: string): { net: number; prefix: number } | null {
 
 function inCidr(ip: number, cidr: { net: number; prefix: number }): boolean {
   const mask = cidr.prefix === 0 ? 0 : (0xffffffff << (32 - cidr.prefix)) >>> 0;
-  return ((ip & mask) >>> 0) === ((cidr.net & mask) >>> 0);
+  return (ip & mask) >>> 0 === (cidr.net & mask) >>> 0;
 }
 
 /** Parse an IPv6 address (full, compressed, or bracketed) into a 128-bit BigInt. */
@@ -224,5 +252,5 @@ function ipv6CidrOf(entry: string): { net: bigint; prefix: number } | null {
 function inIpv6Cidr(ip: bigint, cidr: { net: bigint; prefix: number }): boolean {
   if (cidr.prefix === 0) return true;
   const shift = BigInt(128 - cidr.prefix);
-  return (ip >> shift) === (cidr.net >> shift);
+  return ip >> shift === cidr.net >> shift;
 }

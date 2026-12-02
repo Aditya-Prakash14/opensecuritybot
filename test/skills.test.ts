@@ -5,15 +5,7 @@ import { isAbsolute, join } from "node:path";
 import test from "node:test";
 import { loadFindings } from "../src/findings.js";
 import { NORMALIZERS, normalizeOutput } from "../src/normalizers.js";
-import {
-  getSkill,
-  loadSkills,
-  renderArgs,
-  skillApplies,
-  skillsDir,
-  targetKind,
-  TOOL_ALLOWLIST,
-} from "../src/skills.js";
+import { getSkill, loadSkills, renderArgs, skillApplies, skillsDir, TOOL_ALLOWLIST, targetKind } from "../src/skills.js";
 
 const VALID_SKILL = {
   name: "probe",
@@ -34,14 +26,10 @@ function writeSkillDir(files: Record<string, unknown>): string {
 
 test("skills: real skills/ dir loads every skill, sorted by file name", () => {
   const skills = loadSkills("skills");
-  assert.deepEqual(skills.map((s) => s.name), [
-    "cve-scan",
-    "exposed-panels",
-    "http-baseline",
-    "service-discovery",
-    "takeover-check",
-    "web-fingerprint",
-  ]);
+  assert.deepEqual(
+    skills.map((s) => s.name),
+    ["cve-scan", "exposed-panels", "http-baseline", "service-discovery", "takeover-check", "web-fingerprint"],
+  );
   for (const skill of skills) {
     assert.equal(skill.steps.length, skill.parsers.length);
     for (const step of skill.steps) assert.ok((TOOL_ALLOWLIST as readonly string[]).includes(step.tool));
@@ -54,14 +42,22 @@ test("skills: new reviewed skills load, validate and render argv with the target
     "cve-scan": { risk: "active", parsers: ["nuclei-jsonl"], tools: ["nuclei"], renders: "https://app.example.com" },
     "exposed-panels": { risk: "passive", parsers: ["nuclei-jsonl"], tools: ["nuclei"], renders: "https://app.example.com" },
     "takeover-check": { risk: "passive", parsers: ["nuclei-jsonl"], tools: ["nuclei"], renders: "https://app.example.com" },
-    "web-fingerprint": { risk: "passive", parsers: ["httpx-jsonl", "nuclei-jsonl"], tools: ["httpx", "nuclei"], renders: "https://app.example.com" },
+    "web-fingerprint": {
+      risk: "passive",
+      parsers: ["httpx-jsonl", "nuclei-jsonl"],
+      tools: ["httpx", "nuclei"],
+      renders: "https://app.example.com",
+    },
   };
   for (const [name, want] of Object.entries(expected)) {
     const skill = getSkill(name, "skills");
     assert.equal(skill.risk, want.risk);
     assert.deepEqual(skill.parsers, want.parsers);
     assert.equal(skill.steps.length, skill.parsers.length, `${name}: parsers match steps`);
-    assert.deepEqual(skill.steps.map((s) => s.tool), want.tools);
+    assert.deepEqual(
+      skill.steps.map((s) => s.tool),
+      want.tools,
+    );
     // every step renders {{target}} into the given target and leaves no placeholder behind
     for (const step of skill.steps) {
       const argv = renderArgs(step.args, want.renders);
@@ -101,11 +97,21 @@ test("skills: default dir is package-relative, not cwd-relative", () => {
 
 test("skills: invalid skill files throw with file name and reason", () => {
   const cases: Array<[string, Record<string, unknown>, RegExp]> = [
-    ["unknown tool", { ...VALID_SKILL, steps: [{ tool: "curl", args: ["{{target}}"] }] }, /bad\.json: steps\[0\]\.tool "curl" is not allowed/],
+    [
+      "unknown tool",
+      { ...VALID_SKILL, steps: [{ tool: "curl", args: ["{{target}}"] }] },
+      /bad\.json: steps\[0\]\.tool "curl" is not allowed/,
+    ],
     ["bad placeholder", { ...VALID_SKILL, steps: [{ tool: "httpx", args: ["-u", "{{other}}"] }] }, /bad\.json: .*unsupported placeholder/],
     [
       "parser count",
-      { ...VALID_SKILL, steps: [{ tool: "httpx", args: [] }, { tool: "nuclei", args: [] }] },
+      {
+        ...VALID_SKILL,
+        steps: [
+          { tool: "httpx", args: [] },
+          { tool: "nuclei", args: [] },
+        ],
+      },
       /bad\.json: parsers length 1 does not match steps length 2/,
     ],
   ];
@@ -117,10 +123,7 @@ test("skills: invalid skill files throw with file name and reason", () => {
 
 test("skills: getSkill resolves exact names and lists available ones", () => {
   assert.equal(getSkill("service-discovery", "skills").steps[0]!.tool, "nmap");
-  assert.throws(
-    () => getSkill("missing", "skills"),
-    /unknown skill "missing".*http-baseline.*service-discovery/,
-  );
+  assert.throws(() => getSkill("missing", "skills"), /unknown skill "missing".*http-baseline.*service-discovery/);
 });
 
 test("skills: targetKind and skillApplies", () => {

@@ -1,29 +1,24 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Command } from "commander";
+import { auditRepo, loadKnowledgePacks } from "./audit.js";
 import { findCveIds, isKnownExploited, loadCveCache, markKnownExploited, prefetchMissingCves } from "./cve-cache.js";
+import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown } from "./diff.js";
 import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
-import { TRIAGE_CONCURRENCY, buildReport, renderReportHtml, saveReport, saveReportHtml, triageMemo } from "./report.js";
+import { buildReport, renderReportHtml, saveReport, saveReportHtml, TRIAGE_CONCURRENCY, triageMemo } from "./report.js";
 import { runSkill } from "./runner.js";
-import { assertScanWindow, filterInScope, loadScope, scopeEntries } from "./scope-guard.js";
+import { assertScanWindow, filterInScope, isInScope, loadScope, scopeEntries } from "./scope-guard.js";
 import { startSession } from "./session.js";
 import { ensureConfigured, runSetup } from "./setup.js";
 import { getSkill, loadSkills, skillApplies } from "./skills.js";
-import { type TriageCtx, sortBySeverity, triageFindingMarkdownStream } from "./triage.js";
-import { VERSION } from "./version.js";
-import { bold, coral, cyan, dim, findingHeader, green, red, spinner, streamMarkdown, yellow } from "./ui.js";
-import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown } from "./diff.js";
-import {
-  createWorkspace,
-  getActiveWorkspace,
-  listWorkspaces,
-  resolveWorkspacePath,
-  setActiveWorkspace,
-} from "./workspace.js";
+import { sortBySeverity, type TriageCtx, triageFindingMarkdownStream } from "./triage.js";
 import type { CveEntry, Finding, Scope, TriageResult } from "./types.js";
+import { bold, coral, cyan, dim, findingHeader, green, red, spinner, streamMarkdown, truncate, yellow } from "./ui.js";
+import { VERSION } from "./version.js";
+import { createWorkspace, getActiveWorkspace, listWorkspaces, resolveWorkspacePath, setActiveWorkspace } from "./workspace.js";
 
 interface Prepared {
   scope: Scope;
@@ -41,7 +36,10 @@ async function prepare(findingPath: string | string[], scopePath: string, cacheD
   const rawPaths = Array.isArray(findingPath)
     ? findingPath
     : findingPath.includes(",")
-      ? findingPath.split(",").map((s) => s.trim()).filter(Boolean)
+      ? findingPath
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
       : [findingPath];
   const paths = rawPaths.map((p) => resolveWorkspacePath(p));
   const { findings, skipped, duplicates } = loadFindings(paths);
@@ -89,6 +87,7 @@ Examples:
   $ vapt triage -f findings.json --json       machine-readable triage
   $ vapt report -f findings.json --html       full report (markdown + HTML)
   $ vapt diff -b before.json -c after.json    remediation delta
+  $ vapt audit ./src                          source-code audit, no scanner needed
 
 Engagement files: scope.json · findings.json · cve-cache/ · report/
 Docs and limitations: README.md`,
@@ -113,17 +112,21 @@ program
     if (existsSync(scopePath)) throw new Error(`${scopePath} already exists — not overwriting`);
     writeFileSync(
       scopePath,
-      JSON.stringify(
+      `${JSON.stringify(
         { engagement: "REPLACE ME — engagement name", targets: ["example.com", "*.api.example.com", "10.10.0.0/24"] },
         null,
         2,
-      ) + "\n",
+      )}\n`,
     );
     mkdirSync(join(dir, "cve-cache"), { recursive: true });
     mkdirSync(join(dir, "report"), { recursive: true });
     console.error(`${green("created")} ${scopePath}`);
     console.error(`${green("created")} ${join(dir, "cve-cache")}/, ${join(dir, "report")}/`);
-    console.error(dim(`next: edit ${scopePath} with the authorized targets, drop your scanner output at ${join(dir, "findings.json")}, then run \`vapt\``));
+    console.error(
+      dim(
+        `next: edit ${scopePath} with the authorized targets, drop your scanner output at ${join(dir, "findings.json")}, then run \`vapt\``,
+      ),
+    );
   });
 
 program
@@ -170,7 +173,7 @@ program
       await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, queue.length) }, worker));
       memo.save(opts.quiet ? undefined : (m) => console.error(dim(m)));
       results.push(...out.filter((r): r is TriageResult => r !== null));
-      process.stdout.write(JSON.stringify(results, null, 2) + "\n");
+      process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
     } else {
       for (const [i, f] of queue.entries()) {
         process.stdout.write(findingHeader(f, { index: i + 1, total: queue.length, kev: isKnownExploited(f, cache) }));
@@ -195,73 +198,87 @@ program
 program
   .command("report")
   .description("compile the full VAPT report (exec summary through roadmap) and save it under --out")
-  .requiredOption("-f, --findings <path>", 'normalized findings JSON (comma-separated or single file)')
+  .requiredOption("-f, --findings <path>", "normalized findings JSON (comma-separated or single file)")
   .option("-s, --scope <path>", "confirmed scope file", "./scope.json")
   .option("-c, --cache <dir>", "NVD cve-cache directory", "./cve-cache")
   .option("-o, --out <dir>", "report output directory", "./report")
   .option("--html", "save standalone HTML report in addition to markdown")
   .option("--json", "emit structured JSON payload to stdout instead of markdown")
   .option("-q, --quiet", "suppress progress messages on stderr")
-  .action(async (opts: { findings: string; scope: string; cache: string; out: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
-    await ensureConfigured();
-    const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
-    mkdirSync(opts.out, { recursive: true }); // fail fast: a bad --out path must not cost N+1 LLM calls
-    if (!opts.quiet) console.error(dim(`plan: report over ${findings.length} in-scope finding(s) — per-finding triage, then synthesis`));
-    const ledgerPath = join(opts.out, "scan-ledger.jsonl");
-    const ledger = loadLedger(ledgerPath);
-    const chain = ledger.length > 0 ? verifyLedger(ledgerPath) : undefined;
-    if (!opts.quiet && ledger.length > 0) console.error(dim(`methodology: ${ledger.length} scan step(s) from the execution ledger (hash chain ${chain})`));
-    if (chain?.startsWith("broken")) console.error(yellow(`warn: scan ledger hash chain ${chain} — the ledger was modified`));
-    const outcome = await buildReport(
-      findings,
-      { scope, cache, resultsPath: join(opts.out, "triage-cache.json") },
-      opts.quiet ? undefined : (msg) => console.error(dim(msg)),
-      summarizeLedger(ledger, chain),
-    );
-    if (opts.json) {
-      process.stdout.write(JSON.stringify({ scope, findingsCount: findings.length, ...outcome }, null, 2) + "\n");
-    } else {
-      process.stdout.write(outcome.markdown + "\n"); // print before saving: a save failure must not discard the report
-    }
-    let saveFailed = false;
-    try {
-      const file = saveReport(outcome.markdown, opts.out);
-      if (!opts.quiet) console.error(green(`saved: ${file}`));
-      if (opts.html) {
-        const title = scope.engagement ? `${scope.engagement} — VAPT Report` : "VAPT Assessment Report";
-        const html = renderReportHtml(outcome.markdown, title);
-        const htmlFile = saveReportHtml(html, opts.out);
-        if (!opts.quiet) console.error(green(`saved: ${htmlFile}`));
+  .action(
+    async (opts: { findings: string; scope: string; cache: string; out: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
+      await ensureConfigured();
+      const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
+      mkdirSync(opts.out, { recursive: true }); // fail fast: a bad --out path must not cost N+1 LLM calls
+      if (!opts.quiet) console.error(dim(`plan: report over ${findings.length} in-scope finding(s) — per-finding triage, then synthesis`));
+      const ledgerPath = join(opts.out, "scan-ledger.jsonl");
+      const ledger = loadLedger(ledgerPath);
+      const chain = ledger.length > 0 ? verifyLedger(ledgerPath) : undefined;
+      if (!opts.quiet && ledger.length > 0)
+        console.error(dim(`methodology: ${ledger.length} scan step(s) from the execution ledger (hash chain ${chain})`));
+      if (chain?.startsWith("broken")) console.error(yellow(`warn: scan ledger hash chain ${chain} — the ledger was modified`));
+      const outcome = await buildReport(
+        findings,
+        { scope, cache, resultsPath: join(opts.out, "triage-cache.json") },
+        opts.quiet ? undefined : (msg) => console.error(dim(msg)),
+        summarizeLedger(ledger, chain),
+      );
+      if (opts.json) {
+        process.stdout.write(`${JSON.stringify({ scope, findingsCount: findings.length, ...outcome }, null, 2)}\n`);
+      } else {
+        process.stdout.write(`${outcome.markdown}\n`); // print before saving: a save failure must not discard the report
       }
-    } catch (e) {
-      saveFailed = true;
-      console.error(yellow(`warn: could not save report (${(e as Error).message}) — printed above only`));
-    }
-    if (outcome.failures.length > 0) {
-      console.error(red(`${outcome.failures.length}/${findings.length} finding(s) failed triage: ${outcome.failures.join("; ")}`));
-      process.exitCode = 1;
-    }
-    if (saveFailed) process.exitCode = 1;
-  });
+      let saveFailed = false;
+      try {
+        const file = saveReport(outcome.markdown, opts.out);
+        if (!opts.quiet) console.error(green(`saved: ${file}`));
+        if (opts.html) {
+          const title = scope.engagement ? `${scope.engagement} — VAPT Report` : "VAPT Assessment Report";
+          const html = renderReportHtml(outcome.markdown, title);
+          const htmlFile = saveReportHtml(html, opts.out);
+          if (!opts.quiet) console.error(green(`saved: ${htmlFile}`));
+        }
+      } catch (e) {
+        saveFailed = true;
+        console.error(yellow(`warn: could not save report (${(e as Error).message}) — printed above only`));
+      }
+      if (outcome.failures.length > 0) {
+        console.error(red(`${outcome.failures.length}/${findings.length} finding(s) failed triage: ${outcome.failures.join("; ")}`));
+        process.exitCode = 1;
+      }
+      if (saveFailed) process.exitCode = 1;
+    },
+  );
 
 program
   .command("skills")
-  .description("list the reviewed scan skills available to `vapt scan`")
+  .description("list the reviewed scan skills and the audit knowledge packs")
   .option("--dir <dir>", "skills directory (default: VAPT_SKILLS_DIR or ./skills)")
   .action((opts: { dir?: string }) => {
     const skills = loadSkills(opts.dir);
     if (skills.length === 0) {
-      console.log(dim("no skills found"));
-      return;
+      console.log(dim("no scan skills found"));
+    } else {
+      console.log(bold("\nScan skills"));
+      console.log(dim("─".repeat(50)));
+      for (const s of skills) {
+        const risk = s.risk === "active" ? red("active") : green("passive");
+        console.log(` ${bold(s.name)}  ${risk} ${dim(`· ${s.appliesTo.join("/")} · ${s.steps.map((st) => st.tool).join(" + ")}`)}`);
+        console.log(`   ${dim(s.description)}`);
+      }
+      console.log(dim("\nrun: vapt scan --skill <name> --target <scope entry>"));
     }
-    console.log(bold("\nScan skills"));
-    console.log(dim("─".repeat(50)));
-    for (const s of skills) {
-      const risk = s.risk === "active" ? red("active") : green("passive");
-      console.log(` ${bold(s.name)}  ${risk} ${dim(`· ${s.appliesTo.join("/")} · ${s.steps.map((st) => st.tool).join(" + ")}`)}`);
-      console.log(`   ${dim(s.description)}`);
+
+    const packs = loadKnowledgePacks();
+    if (packs.length > 0) {
+      console.log(bold("\nAudit knowledge packs"));
+      console.log(dim("─".repeat(50)));
+      for (const p of packs) {
+        console.log(` ${bold(p.name)}  ${dim(`· ${truncate(p.description, 72)}`)}`);
+      }
+      console.log(dim("\nrun: vapt audit <path> [--knowledge <name,...|all>]"));
     }
-    console.log(dim("\nrun: vapt scan --skill <name> --target <scope entry>\n"));
+    console.log("");
   });
 
 program
@@ -338,6 +355,61 @@ program
   );
 
 program
+  .command("audit <path>")
+  .description("audit local source code for vulnerabilities (no scanner needed) and write candidate findings")
+  .option("-t, --target <target>", "target string written to each finding (default: the resolved path)")
+  .option("-k, --knowledge <names>", 'knowledge packs: comma-separated names or "all" (default: auto-selected for the source)')
+  .option("-o, --out <dir>", "findings output directory", "./findings")
+  .option("--ledger <path>", "append-only execution ledger", "./report/scan-ledger.jsonl")
+  .option("--max-bytes <chars>", "total source budget for one run", "400000")
+  .option("--chunk-bytes <chars>", "source budget per LLM call", "120000")
+  .option("-q, --quiet", "suppress progress messages on stderr")
+  .action(
+    async (
+      path: string,
+      opts: { target?: string; knowledge?: string; out: string; ledger: string; maxBytes: string; chunkBytes: string; quiet?: boolean },
+    ) => {
+      await ensureConfigured();
+      const target = opts.target?.trim() || resolve(path);
+      const log = (m: string) => {
+        if (!opts.quiet) console.error(dim(m));
+      };
+      const result = await auditRepo({
+        root: path,
+        target,
+        outDir: opts.out,
+        ledgerPath: opts.ledger,
+        knowledge: opts.knowledge
+          ?.split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        maxBytes: Number(opts.maxBytes),
+        chunkBytes: Number(opts.chunkBytes),
+        log,
+      });
+      if (!opts.quiet) {
+        console.error(
+          dim(`coverage: ${result.filesScanned} file(s) audited, ${result.filesSkipped.length} skipped (recorded in the findings file)`),
+        );
+        console.error(yellow(`note: source was sent to your configured LLM endpoint (see src/audit.ts)`));
+      }
+      console.error(green(`saved: ${result.findingsPath} — ${result.findings.length} candidate(s), unverified`));
+      if (result.findings.length === 0) return;
+
+      // Findings are only processed after this target is in scope.json; say so before triage fails.
+      let inScope = false;
+      try {
+        inScope = isInScope(target, scopeEntries(loadScope(resolveWorkspacePath("./scope.json"))));
+      } catch {
+        /* no readable scope.json yet — the hint below covers it */
+      }
+      if (!inScope) console.error(yellow(`add "${target}" to scope.json targets — out-of-scope findings never reach the model`));
+      console.error(dim(`next: vapt triage -f ${result.findingsPath} -s ./scope.json`));
+      console.error(dim(`      borderline candidates are the point: vapt triage --json verifies each one`));
+    },
+  );
+
+program
   .command("diff")
   .description("compare baseline and current scan findings (remediation delta verification)")
   .requiredOption("-b, --baseline <path>", "baseline findings file (JSON, JSONL, or ZAP JSON)")
@@ -347,44 +419,46 @@ program
   .option("--html", "format report as standalone HTML")
   .option("--json", "emit structured diff JSON to stdout")
   .option("-q, --quiet", "suppress progress messages and console summary")
-  .action(async (opts: { baseline: string; current: string; scope?: string; out?: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
-    opts.baseline = resolveWorkspacePath(opts.baseline);
-    opts.current = resolveWorkspacePath(opts.current);
-    let baselineFindings = loadFindings(opts.baseline).findings;
-    let currentFindings = loadFindings(opts.current).findings;
+  .action(
+    async (opts: { baseline: string; current: string; scope?: string; out?: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
+      opts.baseline = resolveWorkspacePath(opts.baseline);
+      opts.current = resolveWorkspacePath(opts.current);
+      let baselineFindings = loadFindings(opts.baseline).findings;
+      let currentFindings = loadFindings(opts.current).findings;
 
-    if (opts.scope) {
-      // A requested scope must be enforced: an unreadable one is an error, never a silent pass.
-      const scope = loadScope(resolveWorkspacePath(opts.scope));
-      const entries = scopeEntries(scope);
-      baselineFindings = filterInScope(baselineFindings, entries).inScope;
-      currentFindings = filterInScope(currentFindings, entries).inScope;
-    }
+      if (opts.scope) {
+        // A requested scope must be enforced: an unreadable one is an error, never a silent pass.
+        const scope = loadScope(resolveWorkspacePath(opts.scope));
+        const entries = scopeEntries(scope);
+        baselineFindings = filterInScope(baselineFindings, entries).inScope;
+        currentFindings = filterInScope(currentFindings, entries).inScope;
+      }
 
-    const diff = compareFindings(baselineFindings, currentFindings);
+      const diff = compareFindings(baselineFindings, currentFindings);
 
-    if (opts.json) {
-      process.stdout.write(JSON.stringify(diff, null, 2) + "\n");
-      return;
-    }
+      if (opts.json) {
+        process.stdout.write(`${JSON.stringify(diff, null, 2)}\n`);
+        return;
+      }
 
-    if (!opts.quiet) {
-      printDiffSummary(diff);
-    }
+      if (!opts.quiet) {
+        printDiffSummary(diff);
+      }
 
-    const md = renderDiffMarkdown(diff, { baselinePath: opts.baseline, currentPath: opts.current });
+      const md = renderDiffMarkdown(diff, { baselinePath: opts.baseline, currentPath: opts.current });
 
-    if (opts.out) {
-      const content = opts.html ? renderDiffHtml(diff, { baselinePath: opts.baseline, currentPath: opts.current }) : md;
-      mkdirSync(dirname(opts.out), { recursive: true });
-      writeFileSync(opts.out, content, "utf8");
-      if (!opts.quiet) console.error(green(`saved: ${opts.out}`));
-    } else if (opts.html) {
-      process.stdout.write(renderDiffHtml(diff, { baselinePath: opts.baseline, currentPath: opts.current }) + "\n");
-    } else {
-      process.stdout.write(md + "\n");
-    }
-  });
+      if (opts.out) {
+        const content = opts.html ? renderDiffHtml(diff, { baselinePath: opts.baseline, currentPath: opts.current }) : md;
+        mkdirSync(dirname(opts.out), { recursive: true });
+        writeFileSync(opts.out, content, "utf8");
+        if (!opts.quiet) console.error(green(`saved: ${opts.out}`));
+      } else if (opts.html) {
+        process.stdout.write(`${renderDiffHtml(diff, { baselinePath: opts.baseline, currentPath: opts.current })}\n`);
+      } else {
+        process.stdout.write(`${md}\n`);
+      }
+    },
+  );
 
 const ws = program.command("workspace").description("manage multi-engagement workspaces");
 

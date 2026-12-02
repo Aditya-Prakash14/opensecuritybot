@@ -40,10 +40,7 @@ export function setActiveWorkspace(name: string): void {
   saveConfig(cfg);
 }
 
-export function createWorkspace(
-  name: string,
-  options?: { engagement?: string; targets?: string[] },
-): string {
+export function createWorkspace(name: string, options?: { engagement?: string; targets?: string[] }): string {
   assertWorkspaceName(name);
   const root = workspacesRoot();
   const dir = join(root, name);
@@ -59,7 +56,7 @@ export function createWorkspace(
     engagement: options?.engagement ?? name,
     targets: options?.targets ?? ["example.com", "*.api.example.com", "10.10.0.0/24"],
   };
-  writeFileSync(scopePath, JSON.stringify(scopeData, null, 2) + "\n", "utf8");
+  writeFileSync(scopePath, `${JSON.stringify(scopeData, null, 2)}\n`, "utf8");
 
   // If no workspace is active yet, automatically activate this one
   const cfg = loadConfig();

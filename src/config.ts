@@ -44,7 +44,7 @@ export function loadConfig(): VaptConfig | null {
 export function saveConfig(cfg: VaptConfig): string {
   mkdirSync(configDir(), { recursive: true, mode: 0o700 });
   const path = configPath();
-  writeFileSync(path, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
+  writeFileSync(path, `${JSON.stringify(cfg, null, 2)}\n`, { mode: 0o600 });
   try {
     chmodSync(path, 0o600);
   } catch {

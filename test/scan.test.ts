@@ -59,7 +59,7 @@ test("scan cli: non-interactive runs require --yes", () => {
   assert.match(r.stderr, /confirmation needs a TTY/);
 });
 
-test("scan cli: executes a skill through PATH, writes findings and the ledger", () => {
+test("scan cli: executes a skill through PATH, writes findings and the ledger", { skip: process.platform === "win32" }, () => {
   const dir = join(tmpdir(), `vapt-scan-${Date.now()}`);
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
@@ -95,7 +95,10 @@ test("scan cli: executes a skill through PATH, writes findings and the ledger", 
   assert.equal(records[0].target, "app.example.com:443");
   assert.equal(records[0].tool, "nmap");
 
-  const entries = readFileSync(ledger, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const entries = readFileSync(ledger, "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
   assert.equal(entries.length, 1);
   assert.equal(entries[0].tool, "nmap");
   assert.equal(entries[0].exitCode, 0);

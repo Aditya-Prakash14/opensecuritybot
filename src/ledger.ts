@@ -22,7 +22,9 @@ const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex
 
 function rawLines(path: string): string[] {
   try {
-    return readFileSync(path, "utf8").split("\n").filter((l) => l.trim());
+    return readFileSync(path, "utf8")
+      .split("\n")
+      .filter((l) => l.trim());
   } catch {
     return [];
   }
@@ -32,7 +34,7 @@ function rawLines(path: string): string[] {
 export function appendLedger(path: string, entry: LedgerEntry): void {
   mkdirSync(dirname(path), { recursive: true });
   const last = rawLines(path).at(-1);
-  appendFileSync(path, JSON.stringify({ ...entry, prevHash: last === undefined ? null : sha256(last) }) + "\n");
+  appendFileSync(path, `${JSON.stringify({ ...entry, prevHash: last === undefined ? null : sha256(last) })}\n`);
 }
 
 /** "intact", "unchained" (pre-chain ledger) or "broken at line N" — an edited, removed or inserted line breaks the chain. */
@@ -81,12 +83,14 @@ export function loadLedger(path: string): LedgerEntry[] {
 /** Markdown bullet per step, in file order, for an LLM prompt; "" when there is nothing to say. */
 export function summarizeLedger(entries: LedgerEntry[], chain?: string): string {
   if (entries.length === 0) return "";
-  const lines = entries.slice(0, MAX_STEPS).map(
-    (e) =>
-      `- ${e.ts} · ${e.skill} · ${e.target} · ${[e.tool, ...e.argv].map((a) => a.replace(/\s*\n\s*/g, " ")).join(" ")} · ${
-        e.exitCode === null ? "aborted" : `exit ${e.exitCode}`
-      } · ${e.durationMs}ms · ${formatBytes(e.outputBytes)} · sha256:${e.outputSha256.slice(0, 8)}`,
-  );
+  const lines = entries
+    .slice(0, MAX_STEPS)
+    .map(
+      (e) =>
+        `- ${e.ts} · ${e.skill} · ${e.target} · ${[e.tool, ...e.argv].map((a) => a.replace(/\s*\n\s*/g, " ")).join(" ")} · ${
+          e.exitCode === null ? "aborted" : `exit ${e.exitCode}`
+        } · ${e.durationMs}ms · ${formatBytes(e.outputBytes)} · sha256:${e.outputSha256.slice(0, 8)}`,
+    );
   if (entries.length > MAX_STEPS) lines.push(`- … and ${entries.length - MAX_STEPS} more step(s)`);
   if (chain) lines.push(`- ledger hash chain: ${chain}`);
   return lines.join("\n");

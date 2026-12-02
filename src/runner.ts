@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { appendLedger } from "./ledger.js";
 import { normalizeOutput } from "./normalizers.js";
 import { hostOf, isInScope } from "./scope-guard.js";
-import { type Skill, renderArgs } from "./skills.js";
+import { renderArgs, type Skill } from "./skills.js";
 
 export interface ExecResult {
   exitCode: number | null;
@@ -57,10 +57,7 @@ export function isBlockedAddress(addr: string): boolean {
 
 async function defaultLookup(host: string): Promise<string[]> {
   try {
-    const addrs = await Promise.race([
-      lookup(host, { all: true }),
-      new Promise<never>((_, reject) => setTimeout(reject, 5000).unref()),
-    ]);
+    const addrs = await Promise.race([lookup(host, { all: true }), new Promise<never>((_, reject) => setTimeout(reject, 5000).unref())]);
     return addrs.map((a) => a.address);
   } catch {
     return []; // unresolvable here means the tool cannot reach it either

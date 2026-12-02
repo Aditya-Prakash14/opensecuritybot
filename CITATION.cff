@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use opensecuritybot in your work, please cite it using the metadata below."
+title: "opensecuritybot (VAPT-Agent)"
+abstract: >-
+  Local CLI reasoning layer for authorized vulnerability assessment and
+  penetration-testing engagements. It never exploits or generates payloads:
+  findings come from upstream scanners, and the tool turns them into triage
+  calls, plain-language explanations, remediation steps and full VAPT reports
+  via any OpenAI-compatible LLM.
+type: software
+authors:
+  - family-names: Prakash
+    given-names: Aditya
+license: MIT
+repository-code: "https://github.com/Aditya-Prakash14/opensecuritybot"
+url: "https://opensecuritybot.vercel.app"
+keywords:
+  - vapt
+  - penetration-testing
+  - vulnerability-triage
+  - security
+  - llm

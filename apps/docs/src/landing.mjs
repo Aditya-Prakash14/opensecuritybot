@@ -6,7 +6,7 @@
 
 // layout.mjs re-exports landing(), so this module sits in a cycle: read SITE
 // and url() inside functions only, never at module top level.
-import { url, SITE } from "./layout.mjs";
+import { SITE, url } from "./layout.mjs";
 
 const FEATURES = [
   {

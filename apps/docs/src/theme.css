@@ -392,8 +392,12 @@ a {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: transform 0.12s var(--ease), box-shadow 0.2s var(--ease),
-    border-color 0.2s var(--ease), background-color 0.2s var(--ease), color 0.2s var(--ease);
+  transition:
+    transform 0.12s var(--ease),
+    box-shadow 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
 }
 
 .btn:hover {
@@ -407,12 +411,16 @@ a {
 .btn-primary {
   color: #0a0f04;
   background: linear-gradient(180deg, var(--primary-bright), var(--primary));
-  box-shadow: 0 0 0 1px var(--primary-line), 0 10px 30px -10px var(--primary-glow);
+  box-shadow:
+    0 0 0 1px var(--primary-line),
+    0 10px 30px -10px var(--primary-glow);
 }
 
 .btn-primary:hover {
   filter: brightness(1.03);
-  box-shadow: 0 0 0 1px rgba(159, 239, 0, 0.55), 0 12px 36px -8px rgba(159, 239, 0, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(159, 239, 0, 0.55),
+    0 12px 36px -8px rgba(159, 239, 0, 0.45);
 }
 
 .btn-ghost {
@@ -445,8 +453,8 @@ a {
 }
 
 .hero::before {
-  background-image: linear-gradient(rgba(159, 239, 0, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(159, 239, 0, 0.05) 1px, transparent 1px);
+  background-image:
+    linear-gradient(rgba(159, 239, 0, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(159, 239, 0, 0.05) 1px, transparent 1px);
   background-size: 44px 44px;
   -webkit-mask-image: radial-gradient(80% 70% at 50% 0%, #000 20%, transparent 75%);
   mask-image: radial-gradient(80% 70% at 50% 0%, #000 20%, transparent 75%);
@@ -550,7 +558,9 @@ a {
   background: linear-gradient(180deg, #0b0f0a, #090c08);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
-  box-shadow: 0 30px 60px -34px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 30px 60px -34px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 .terminal-bar {
@@ -687,7 +697,9 @@ a {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+  transition:
+    border-color 0.2s var(--ease),
+    transform 0.2s var(--ease);
 }
 
 .card:hover {
@@ -1203,7 +1215,9 @@ a {
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   cursor: pointer;
-  transition: color 0.15s var(--ease), border-color 0.15s var(--ease);
+  transition:
+    color 0.15s var(--ease),
+    border-color 0.15s var(--ease);
 }
 
 .copy-btn:hover {
@@ -1481,8 +1495,11 @@ a {
   *,
   *::before,
   *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: must win over any author animation rules */
     animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must win over any author animation rules */
     animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must win over any author animation rules */
     transition-duration: 0.01ms !important;
   }
 

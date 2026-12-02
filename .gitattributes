@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+# Generated build output — keep it out of language stats and diffs.
+dist/** linguist-generated=true
+apps/docs/dist/** linguist-generated=true
+package-lock.json linguist-generated=true

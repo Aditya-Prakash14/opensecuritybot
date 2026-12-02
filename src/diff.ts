@@ -119,12 +119,7 @@ export function renderDiffMarkdown(
     lines.push("| ID | Target | Title | Baseline Severity | Current Severity | Status |");
     lines.push("| :--- | :--- | :--- | :--- | :--- | :--- |");
     for (const p of diff.persistent) {
-      const status =
-        p.severityDrift === "escalated"
-          ? "⚠️ Escalated"
-          : p.severityDrift === "downgraded"
-            ? "⬇️ Downgraded"
-            : "Unchanged";
+      const status = p.severityDrift === "escalated" ? "⚠️ Escalated" : p.severityDrift === "downgraded" ? "⬇️ Downgraded" : "Unchanged";
       lines.push(
         `| \`${p.current.id}\` | \`${p.current.target}\` | ${p.current.title ?? "—"} | ${(p.previousSeverity).toUpperCase()} | **${(p.currentSeverity).toUpperCase()}** | ${status} |`,
       );
@@ -148,7 +143,9 @@ export function renderDiffMarkdown(
   } else {
     lines.push("1. **Prioritize persistent critical and high issues**: Retain engineering resources to address lingering findings.");
     if (diff.new.length > 0) {
-      lines.push("2. **Investigate regression causes**: Examine newly detected findings to ensure recent deployment changes did not bypass security controls.");
+      lines.push(
+        "2. **Investigate regression causes**: Examine newly detected findings to ensure recent deployment changes did not bypass security controls.",
+      );
     }
     lines.push("3. **Schedule final verification**: Conduct a follow-up assessment once outstanding remediation actions conclude.");
   }
@@ -240,5 +237,5 @@ export function printDiffSummary(diff: DiffResult): void {
   console.error(`  Persistent (Pending): ${diff.persistent.length > 0 ? yellow(bold(String(diff.persistent.length))) : green("0")}`);
   console.error(`  New Findings:         ${diff.new.length > 0 ? red(bold(String(diff.new.length))) : green("0")}`);
   console.error(`  Remediation Rate:     ${green(bold(`${diff.remediationRate}%`))}`);
-  console.error(dim("─".repeat(50)) + "\n");
+  console.error(`${dim("─".repeat(50))}\n`);
 }

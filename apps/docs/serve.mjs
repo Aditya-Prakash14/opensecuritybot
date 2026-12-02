@@ -41,7 +41,7 @@ const isFile = async (file) => {
 };
 
 createServer(async (req, res) => {
-  let requested = (req.url || "/").split(/[?#]/)[0];
+  const requested = (req.url || "/").split(/[?#]/)[0];
   let pathname;
   try {
     pathname = decodeURIComponent(requested);

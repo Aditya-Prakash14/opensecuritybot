@@ -1,17 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { DATA_RULE, SYSTEM_PROMPT, dataTag } from "./agent-prompt.js";
+import { DATA_RULE, dataTag, SYSTEM_PROMPT } from "./agent-prompt.js";
+import { loadConfig } from "./config.js";
 import { findCveIds, isKnownExploited, loadCveCache, markKnownExploited, prefetchMissingCves } from "./cve-cache.js";
 import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
 import { type ChatMessage, chatStream } from "./llm.js";
 import { buildReport, saveReport, triageMemo } from "./report.js";
 import { filterInScope, loadScope, scopeEntries } from "./scope-guard.js";
-import { loadConfig } from "./config.js";
 import { ensureConfigured } from "./setup.js";
-import { type TriageCtx, sortBySeverity } from "./triage.js";
-import { validateTriageResult } from "./verify.js";
+import { sortBySeverity, type TriageCtx } from "./triage.js";
+import type { CveEntry, Finding, Scope, TriageResult } from "./types.js";
 import {
   bold,
   box,
@@ -29,7 +29,7 @@ import {
   truncate,
   yellow,
 } from "./ui.js";
-import type { CveEntry, Finding, Scope, TriageResult } from "./types.js";
+import { validateTriageResult } from "./verify.js";
 
 export interface SessionOptions {
   findings: string;
@@ -54,7 +54,7 @@ const ALIASES: Record<string, string> = { t: "triage", f: "findings", r: "report
 /** Tab completion for slash commands and finding ids after `/triage`. */
 export function slashCompleter(line: string, ids: string[]): [string[], string] {
   const command = line.match(/^\/([a-z]*)$/);
-  if (command) return [COMMANDS.filter((c) => c.startsWith(command[1]!)).map((c) => "/" + c), line];
+  if (command) return [COMMANDS.filter((c) => c.startsWith(command[1]!)).map((c) => `/${c}`), line];
   const triageId = line.match(/^\/triage\s+(\S*)$/);
   if (triageId) return [ids.filter((id) => id.startsWith(triageId[1]!)), line];
   return [[], line];
@@ -102,7 +102,7 @@ export async function startSession(opts: SessionOptions): Promise<void> {
   try {
     const loaded = loadFindings(opts.findings);
     const { unique, mergedCount } = deduplicateFindings(loaded.findings);
-    if (mergedCount > 0) process.stderr.write(dim(`merged: ${mergedCount} duplicate finding(s) across scanners`) + "\n");
+    if (mergedCount > 0) process.stderr.write(`${dim(`merged: ${mergedCount} duplicate finding(s) across scanners`)}\n`);
     // No confirmed scope = no findings: nothing unverified may reach the model.
     if (state.scope) {
       const { inScope, outOfScope } = filterInScope(unique, scopeEntries(state.scope));
@@ -122,13 +122,13 @@ export async function startSession(opts: SessionOptions): Promise<void> {
 
   // Populate the CVE cache before the first question: without it the model reasons blind and every cited CVE is flagged unverified.
   const cveIds = findCveIds(JSON.stringify(state.findings));
-  const logStderr = (m: string) => process.stderr.write(dim(m) + "\n");
+  const logStderr = (m: string) => process.stderr.write(`${dim(m)}\n`);
   await prefetchMissingCves(cveIds, state.cache, opts.cache, logStderr);
   await markKnownExploited(cveIds, state.cache, opts.cache, logStderr);
 
-  process.stderr.write("\n" + renderAvatar() + "\n\n");
+  process.stderr.write(`\n${renderAvatar()}\n\n`);
   process.stderr.write(
-    renderHeroCard({
+    `${renderHeroCard({
       engagement: state.scope?.engagement,
       inScopeCount: state.findings.length,
       skippedCount: outOfScopeCount,
@@ -137,7 +137,7 @@ export async function startSession(opts: SessionOptions): Promise<void> {
       provider: cfg?.provider,
       severityCounts,
       kevCount: state.findings.filter((f) => isKnownExploited(f, state.cache)).length,
-    }) + "\n",
+    })}\n`,
   );
   process.stderr.write(`  ${dim("authorized engagements only · tab completes · /help for commands · /exit to quit")}\n`);
   if (scopeNote) process.stderr.write(`  ${yellow(`note: ${scopeNote}`)}\n`);
@@ -152,10 +152,14 @@ export async function startSession(opts: SessionOptions): Promise<void> {
   const rl = createInterface({
     input: process.stdin,
     output: process.stderr,
-    completer: (line: string) => slashCompleter(line, state.findings.map((f) => f.id)),
+    completer: (line: string) =>
+      slashCompleter(
+        line,
+        state.findings.map((f) => f.id),
+      ),
   });
   const onSigint = () => {
-    process.stderr.write("\n" + dim("(Use /exit to quit)") + "\n");
+    process.stderr.write(`\n${dim("(Use /exit to quit)")}\n`);
   };
   rl.on("SIGINT", onSigint);
   try {
@@ -175,14 +179,14 @@ export async function startSession(opts: SessionOptions): Promise<void> {
         if (line.startsWith("/")) await handleCommand(line, state, opts);
         else await askAgent(line, state);
       } catch (e) {
-        process.stderr.write(red(`error: ${(e as Error).message}`) + "\n");
+        process.stderr.write(`${red(`error: ${(e as Error).message}`)}\n`);
       }
     }
   } finally {
     rl.removeListener("SIGINT", onSigint);
     rl.close();
   }
-  process.stderr.write(dim("bye") + "\n");
+  process.stderr.write(`${dim("bye")}\n`);
 }
 
 async function handleCommand(line: string, state: SessionState, opts: SessionOptions): Promise<void> {
@@ -230,10 +234,10 @@ async function handleCommand(line: string, state: SessionState, opts: SessionOpt
           results: [...state.results.entries()],
           history: state.history,
         };
-        writeFileSync(targetPath, JSON.stringify(payload, null, 2) + "\n");
-        process.stdout.write(green(`saved session state (${state.results.size} result(s)) to ${targetPath}`) + "\n");
+        writeFileSync(targetPath, `${JSON.stringify(payload, null, 2)}\n`);
+        process.stdout.write(`${green(`saved session state (${state.results.size} result(s)) to ${targetPath}`)}\n`);
       } catch (e) {
-        process.stderr.write(red(`failed to save session: ${(e as Error).message}`) + "\n");
+        process.stderr.write(`${red(`failed to save session: ${(e as Error).message}`)}\n`);
       }
       return;
     }
@@ -246,10 +250,10 @@ async function handleCommand(line: string, state: SessionState, opts: SessionOpt
         const { results, history, dropped } = parseSessionState(raw);
         for (const [k, v] of results) state.results.set(k, v);
         if (history) state.history = history;
-        process.stdout.write(green(`loaded session state (${results.length} result(s)) from ${targetPath}`) + "\n");
-        if (dropped) process.stderr.write(yellow(`warn: dropped ${dropped} invalid entr${dropped === 1 ? "y" : "ies"}`) + "\n");
+        process.stdout.write(`${green(`loaded session state (${results.length} result(s)) from ${targetPath}`)}\n`);
+        if (dropped) process.stderr.write(`${yellow(`warn: dropped ${dropped} invalid entr${dropped === 1 ? "y" : "ies"}`)}\n`);
       } catch (e) {
-        process.stderr.write(red(`failed to load session: ${(e as Error).message}`) + "\n");
+        process.stderr.write(`${red(`failed to load session: ${(e as Error).message}`)}\n`);
       }
       return;
     }
@@ -261,7 +265,7 @@ async function handleCommand(line: string, state: SessionState, opts: SessionOpt
       }
       const rows = [`${bold("engagement")} ${state.scope.engagement ?? "—"}`, ""];
       for (const e of scopeEntries(state.scope)) rows.push(`• ${e}`);
-      process.stdout.write("\n" + box(rows, "scope") + "\n\n");
+      process.stdout.write(`\n${box(rows, "scope")}\n\n`);
       return;
     }
 
@@ -314,7 +318,7 @@ async function handleCommand(line: string, state: SessionState, opts: SessionOpt
           sp.stop(red(`fail: ${f.id}: ${(e as Error).message}`));
         }
       }
-      memo.save((m) => process.stderr.write(dim(m) + "\n"));
+      memo.save((m) => process.stderr.write(`${dim(m)}\n`));
       return;
     }
 
@@ -331,34 +335,34 @@ async function handleCommand(line: string, state: SessionState, opts: SessionOpt
       const ledger = loadLedger(ledgerPath);
       const chain = ledger.length > 0 ? verifyLedger(ledgerPath) : undefined;
       if (ledger.length > 0) {
-        process.stderr.write(dim(`methodology: ${ledger.length} scan step(s) from the execution ledger (hash chain ${chain})`) + "\n");
+        process.stderr.write(`${dim(`methodology: ${ledger.length} scan step(s) from the execution ledger (hash chain ${chain})`)}\n`);
       }
       const outcome = await buildReport(
         state.findings,
         { scope: state.scope, cache: state.cache, resultsPath: join(opts.out, "triage-cache.json") },
-        (m) => process.stderr.write(dim(m) + "\n"),
+        (m) => process.stderr.write(`${dim(m)}\n`),
         summarizeLedger(ledger, chain),
       );
-      process.stdout.write(outcome.markdown + "\n");
+      process.stdout.write(`${outcome.markdown}\n`);
       const p = outcome.provenance;
-      process.stderr.write(dim(`provenance: model ${p.model} via ${p.endpoint} · prompt sha256:${p.promptSha256}`) + "\n");
-      if (chain?.startsWith("broken")) process.stderr.write(yellow(`warn: execution ledger hash chain ${chain}`) + "\n");
+      process.stderr.write(`${dim(`provenance: model ${p.model} via ${p.endpoint} · prompt sha256:${p.promptSha256}`)}\n`);
+      if (chain?.startsWith("broken")) process.stderr.write(`${yellow(`warn: execution ledger hash chain ${chain}`)}\n`);
       try {
         const file = saveReport(outcome.markdown, opts.out);
-        process.stderr.write(green(`saved: ${file}`) + "\n");
+        process.stderr.write(`${green(`saved: ${file}`)}\n`);
       } catch (e) {
-        process.stderr.write(yellow(`warn: could not save report (${(e as Error).message}) — printed above only`) + "\n");
+        process.stderr.write(`${yellow(`warn: could not save report (${(e as Error).message}) — printed above only`)}\n`);
       }
       if (outcome.failures.length) {
         process.stderr.write(
-          red(`${outcome.failures.length}/${state.findings.length} finding(s) failed triage: ${outcome.failures.join("; ")}`) + "\n",
+          `${red(`${outcome.failures.length}/${state.findings.length} finding(s) failed triage: ${outcome.failures.join("; ")}`)}\n`,
         );
       }
       return;
     }
 
     default:
-      process.stderr.write(yellow(`unknown command /${cmd} — try /help`) + "\n");
+      process.stderr.write(`${yellow(`unknown command /${cmd} — try /help`)}\n`);
   }
 }
 

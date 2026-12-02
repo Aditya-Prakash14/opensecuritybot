@@ -6,21 +6,64 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: test · node ${{ matrix.node-version }} · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20.x, 22.x]
+        os: [ubuntu-latest]
+        node-version: [22.x, 24.x, 26.x]
+        include:
+          - os: macos-latest
+            node-version: 26.x
+          - os: windows-latest
+            node-version: 24.x
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: "npm"
 
       - run: npm ci
       - run: npm run build
-      - run: npm test
+      - run: npm run lint
+
+      # Runs the suite; Linux also enforces the coverage floors from package.json.
+      - name: Tests with coverage floors
+        if: runner.os == 'Linux'
+        run: npm run test:coverage
+      - name: Tests
+        if: runner.os != 'Linux'
+        run: npm test
+
+      - name: Build the docs site
+        if: runner.os == 'Linux'
+        run: npm run docs:build
+
+      - name: Verify the npm tarball contents
+        if: runner.os == 'Linux'
+        run: npm run check:pack
+
+  dependency-review:
+    name: dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No floating major tag is published for v4+; dependabot keeps the pin fresh.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

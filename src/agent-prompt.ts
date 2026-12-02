@@ -98,14 +98,17 @@ const REDACTIONS: Array<[RegExp, string]> = [
   // Header values only when they look like credentials, so "Cookie: missing HttpOnly flag" stays readable.
   // (?<=\\[nrt]) — in JSON text a raw HTTP header follows a literal "\r\n", where \b does not hold.
   [/(?:\b|(?<=\\[nrt]))(cookie|set-cookie)("?\s*:\s*"?)[^\s=;"\\]+=[^"\\\n]*/gi, `$1$2${R}`],
-  [/(?:\b|(?<=\\[nrt]))(authorization|proxy-authorization|x-api-key|x-auth-token)("?\s*:\s*"?)(?:[A-Za-z]+\s+)?[A-Za-z0-9._~+\/=-]{16,}/gi, `$1$2${R}`],
+  [
+    /(?:\b|(?<=\\[nrt]))(authorization|proxy-authorization|x-api-key|x-auth-token)("?\s*:\s*"?)(?:[A-Za-z]+\s+)?[A-Za-z0-9._~+/=-]{16,}/gi,
+    `$1$2${R}`,
+  ],
   [/\b([a-z0-9_-]*(?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key))("?\s*[:=]\s*"?)([^"\\\s&,;]+)/gi, `$1$2${R}`],
   // A digit is required so prose like "Basic authentication" or "Bearer tokens" survives.
-  [/\b(Bearer|Basic)\s+(?=[A-Za-z0-9._~+\/-]*\d)[A-Za-z0-9._~+\/-]{8,}=*/g, `$1 ${R}`],
+  [/\b(Bearer|Basic)\s+(?=[A-Za-z0-9._~+/-]*\d)[A-Za-z0-9._~+/-]{8,}=*/g, `$1 ${R}`],
   [/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, R],
   [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, R],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,})/g, R],
-  [/(\/\/[^\/\s:@"\\]+:)[^@\s\/"\\]+@/g, `$1${R}@`], // user:pass@host in URLs
+  [/(\/\/[^/\s:@"\\]+:)[^@\s/"\\]+@/g, `$1${R}@`], // user:pass@host in URLs
 ];
 
 /** Mask credentials in text bound for the LLM; evidence on disk is untouched. */
@@ -115,6 +118,8 @@ export function redactSecrets(text: string): string {
 
 /** Wrap a value as a tagged data block for the model. Secrets are masked; `<`/`>` are escaped so data cannot close the tag. */
 export function dataTag(tag: string, value: unknown): string {
-  const json = redactSecrets(JSON.stringify(value, null, 2)).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+  const json = redactSecrets(JSON.stringify(value, null, 2))
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e");
   return `<${tag}>\n${json}\n</${tag}>`;
 }
