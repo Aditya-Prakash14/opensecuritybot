@@ -4,10 +4,12 @@
 
 **VAPT-Agent — the reasoning layer between your scanner and your report.**
 
-![version](https://img.shields.io/badge/version-0.5.2-blue)
+![version](https://img.shields.io/badge/version-0.5.2-blue) <!-- x-release-please-version -->
 [![npm](https://img.shields.io/npm/v/opensecuritybot.svg)](https://www.npmjs.com/package/opensecuritybot)
-![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
-![tests](https://img.shields.io/badge/tests-103%20passing-brightgreen)
+[![CI](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/ci.yml/badge.svg)](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/codeql.yml/badge.svg)](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/codeql.yml)
+![node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
+![license](https://img.shields.io/badge/license-MIT-blue)
 ![deps](https://img.shields.io/badge/TUI%20dependencies-none-success)
 
 </div>
@@ -51,7 +53,7 @@ flowchart LR
 
 ## Requirements
 
-- Node >= 20
+- Node >= 22 (Node 20 reached end-of-life in April 2026)
 - An OpenAI-compatible chat-completions endpoint (OpenAI, OpenRouter, Groq, Meta Model API,
   Anthropic, Ollama, LM Studio, vLLM, …)
 
@@ -436,6 +438,8 @@ npm test        # 103 tests: scope (incl. IPv6 CIDR, path targets, exclusions/wi
                 # diff (fail-closed scope), Anthropic messages, workspace, scan skills,
                 # normalizers, runner, ledger (hash chain), redaction, control chars, triage
                 # cache, KEV, TUI, audit (collection, chunking, pack selection, parsing, e2e)
+npm run test:coverage   # same suite + enforced coverage floors (lines 80 / branches 75 / funcs 80)
+npm run lint            # Biome: formatting + lint (also enforced in CI)
 ```
 
 ## Design notes and limitations

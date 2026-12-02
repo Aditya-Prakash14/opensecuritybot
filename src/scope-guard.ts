@@ -59,7 +59,7 @@ export function scopeEntries(scope: Scope): string[] {
     }
   }
   // Exclusions travel as "!entry" so every isInScope caller enforces them.
-  for (const e of scope.exclude ?? []) if (e.trim()) out.add("!" + e.trim().replace(/^!/, ""));
+  for (const e of scope.exclude ?? []) if (e.trim()) out.add(`!${e.trim().replace(/^!/, "")}`);
   out.delete("");
   if (![...out].some((e) => !e.startsWith("!"))) {
     throw new Error(
@@ -123,9 +123,9 @@ export function isInScope(target: string, entries: string[]): boolean {
     const matchesPath = (raw: string) => {
       if (!isPathLike(raw)) return false;
       const scoped = normalizePath(raw);
-      if (scoped.startsWith("/")) return path === scoped || path.startsWith(scoped + "/");
+      if (scoped.startsWith("/")) return path === scoped || path.startsWith(`${scoped}/`);
       // Relative entries (`./src`, `myrepo/src`) match the same tail of an absolute target.
-      return path === scoped || path.endsWith("/" + scoped) || path.includes("/" + scoped + "/");
+      return path === scoped || path.endsWith(`/${scoped}`) || path.includes(`/${scoped}/`);
     };
     if (entries.some((e) => e.startsWith("!") && matchesPath(e.slice(1)))) return false;
     return entries.some((e) => !e.startsWith("!") && matchesPath(e));
@@ -153,7 +153,7 @@ function matchesEntry(host: string, lowerTarget: string, entry: string): boolean
   if (!pattern) return false;
   if (pattern.startsWith("*.")) {
     const base = pattern.slice(2);
-    return host === base || host.endsWith("." + base);
+    return host === base || host.endsWith(`.${base}`);
   }
   // A bare host authorizes only itself; subdomains need an explicit *.wildcard.
   return host === pattern || lowerTarget === entry.trim().toLowerCase(); // second: non-host targets (exact strings)
@@ -208,7 +208,7 @@ function cidrOf(entry: string): { net: number; prefix: number } | null {
 
 function inCidr(ip: number, cidr: { net: number; prefix: number }): boolean {
   const mask = cidr.prefix === 0 ? 0 : (0xffffffff << (32 - cidr.prefix)) >>> 0;
-  return ((ip & mask) >>> 0) === ((cidr.net & mask) >>> 0);
+  return (ip & mask) >>> 0 === (cidr.net & mask) >>> 0;
 }
 
 /** Parse an IPv6 address (full, compressed, or bracketed) into a 128-bit BigInt. */
@@ -252,5 +252,5 @@ function ipv6CidrOf(entry: string): { net: bigint; prefix: number } | null {
 function inIpv6Cidr(ip: bigint, cidr: { net: bigint; prefix: number }): boolean {
   if (cidr.prefix === 0) return true;
   const shift = BigInt(128 - cidr.prefix);
-  return (ip >> shift) === (cidr.net >> shift);
+  return ip >> shift === cidr.net >> shift;
 }

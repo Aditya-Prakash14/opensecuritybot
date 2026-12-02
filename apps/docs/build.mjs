@@ -15,7 +15,7 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DOCS, SITE, landing, layout, url } from "./src/layout.mjs";
+import { DOCS, landing, layout, SITE, url } from "./src/layout.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..");
@@ -46,9 +46,7 @@ function inline(text) {
       return esc(part)
         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, label, href) =>
-          isSafeHref(href) ? `<a href="${href}">${label}</a>` : all
-        );
+        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, label, href) => (isSafeHref(href) ? `<a href="${href}">${label}</a>` : all));
     })
     .join("");
 }
@@ -86,9 +84,14 @@ export function renderMarkdown(markdown) {
   };
 
   const cells = (line) =>
-    line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+    line
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim());
   const isSeparator = (line) => {
-    if (!line || !line.includes("|")) return false;
+    if (!line?.includes("|")) return false;
     const row = cells(line);
     return row.length > 0 && row.every((cell) => /^:?-{2,}:?$/.test(cell));
   };
@@ -287,11 +290,7 @@ async function build() {
     console.log(`  ${route}`);
   };
 
-  await write(
-    "/",
-    join(DIST, "index.html"),
-    layout({ title: null, description: SITE.description, path: "/", body: landing() })
-  );
+  await write("/", join(DIST, "index.html"), layout({ title: null, description: SITE.description, path: "/", body: landing() }));
 
   for (const [index, doc] of DOCS.entries()) {
     const source = resolveContent(doc.slug);
@@ -309,7 +308,7 @@ async function build() {
         toc,
         prev: DOCS[index - 1] ?? null,
         next: DOCS[index + 1] ?? null,
-      })
+      }),
     );
   }
 
@@ -321,7 +320,7 @@ async function build() {
       path: "/404/",
       body: `      <p>The page you asked for does not exist.</p>
       <p><a href="${url("/")}">Home</a> · <a href="${url("/docs/getting-started/")}">Documentation</a></p>`,
-    })
+    }),
   );
 
   await copyFile(join(SRC_DIR, "theme.css"), join(DIST, "assets", "theme.css"));

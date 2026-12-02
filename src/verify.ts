@@ -17,10 +17,13 @@ export function validateTriageResult(x: unknown): TriageResult {
   if (typeof o.triage?.isLikelyTruePositive !== "boolean") errs.push("triage.isLikelyTruePositive must be boolean");
   if (typeof o.triage?.reasoning !== "string") errs.push("triage.reasoning must be a string");
   if (!SEVERITIES.includes(o.triage?.adjustedSeverity)) errs.push(`triage.adjustedSeverity must be one of ${SEVERITIES.join("|")}`);
-  if (!(o.triage?.owaspCategory === null || typeof o.triage?.owaspCategory === "string")) errs.push("triage.owaspCategory must be string|null");
+  if (!(o.triage?.owaspCategory === null || typeof o.triage?.owaspCategory === "string"))
+    errs.push("triage.owaspCategory must be string|null");
   if (typeof o.remediation?.summary !== "string") errs.push("remediation.summary must be a string");
-  if (!Array.isArray(o.remediation?.steps) || o.remediation.steps.some((s: unknown) => typeof s !== "string")) errs.push("remediation.steps must be string[]");
-  if (!Array.isArray(o.remediation?.references) || o.remediation.references.some((r: unknown) => typeof r !== "string")) errs.push("remediation.references must be string[]");
+  if (!Array.isArray(o.remediation?.steps) || o.remediation.steps.some((s: unknown) => typeof s !== "string"))
+    errs.push("remediation.steps must be string[]");
+  if (!Array.isArray(o.remediation?.references) || o.remediation.references.some((r: unknown) => typeof r !== "string"))
+    errs.push("remediation.references must be string[]");
   if (!CONFIDENCES.includes(o.confidence)) errs.push("confidence must be high|medium|low");
   if (typeof o.flaggedForManualReview !== "boolean") errs.push("flaggedForManualReview must be boolean");
   if (errs.length) throw new Error(`invalid triage result: ${errs.join("; ")}`);
@@ -43,7 +46,7 @@ function stringsOf(r: TriageResult): string[] {
  * Vector strings ("CVSS:3.1/AV:N/...") carry no score and are stripped first.
  */
 function cvssClaims(text: string): number[] {
-  const plain = text.replace(/\bCVSS(?::| v?)?[23]\.\d\/[A-Z:\/.]+/gi, " ");
+  const plain = text.replace(/\bCVSS(?::| v?)?[23]\.\d\/[A-Z:/.]+/gi, " ");
   const re = /\bcvss\s*(?:v?[23](?:\.\d)?)?\s*(?:base\s*)?(?:score)?\s*[:=]?\s*(\d{1,2}(?:\.\d)?)\b/gi;
   const out: number[] = [];
   for (let m = re.exec(plain); m; m = re.exec(plain)) {

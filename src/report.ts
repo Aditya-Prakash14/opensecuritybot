@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DATA_RULE, SYSTEM_PROMPT, dataTag } from "./agent-prompt.js";
+import { DATA_RULE, dataTag, SYSTEM_PROMPT } from "./agent-prompt.js";
 import { findCveIds } from "./cve-cache.js";
 import { type ChatMessage, chat, estimateMessageTokens, llmIdentity } from "./llm.js";
 import { type TriageCtx, triageFindingJson } from "./triage.js";
@@ -88,15 +88,20 @@ export function triageMemo(path: string | undefined, model = llmIdentity().model
     async triage(f: Finding, ctx: TriageCtx): Promise<TriageResult> {
       const key = resultKey(f, model);
       const hit = cachedResult(memo[key], f.id);
-      if (hit) reused++;
-      return hit ?? ((memo[key] = await triageFindingJson(f, ctx)) as TriageResult);
+      if (hit) {
+        reused++;
+        return hit;
+      }
+      const fresh = await triageFindingJson(f, ctx);
+      memo[key] = fresh;
+      return fresh;
     },
     save(log?: (msg: string) => void): void {
       if (reused) log?.(`reused ${reused} cached triage result(s) from ${path}`);
       if (!path) return;
       try {
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, JSON.stringify(memo, null, 2) + "\n");
+        writeFileSync(path, `${JSON.stringify(memo, null, 2)}\n`);
       } catch (e) {
         log?.(`warn: could not save triage cache (${(e as Error).message})`);
       }
@@ -108,7 +113,7 @@ export function triageMemo(path: string | undefined, model = llmIdentity().model
 export function saveReport(markdown: string, outDir: string): string {
   mkdirSync(outDir, { recursive: true });
   const file = join(outDir, `vapt-report-${new Date().toISOString().slice(0, 19).replace(/[:-]/g, "")}.md`);
-  writeFileSync(file, markdown + "\n");
+  writeFileSync(file, `${markdown}\n`);
   return file;
 }
 
@@ -116,7 +121,7 @@ export function saveReport(markdown: string, outDir: string): string {
 export function saveReportHtml(html: string, outDir: string): string {
   mkdirSync(outDir, { recursive: true });
   const file = join(outDir, `vapt-report-${new Date().toISOString().slice(0, 19).replace(/[:-]/g, "")}.html`);
-  writeFileSync(file, html + "\n");
+  writeFileSync(file, `${html}\n`);
   return file;
 }
 
@@ -191,7 +196,9 @@ async function synthesize(
   const maxTokens = Number(process.env.VAPT_REPORT_MAX_PROMPT_TOKENS ?? 120_000);
   const estimated = estimateMessageTokens(messages);
   if (maxTokens > 0 && estimated > maxTokens) {
-    log?.(`warn: synthesis prompt is ~${estimated} tokens (limit ${maxTokens}) — may exceed the model context; raise VAPT_REPORT_MAX_PROMPT_TOKENS or split the engagement`);
+    log?.(
+      `warn: synthesis prompt is ~${estimated} tokens (limit ${maxTokens}) — may exceed the model context; raise VAPT_REPORT_MAX_PROMPT_TOKENS or split the engagement`,
+    );
   }
   const content = await chat(messages);
   return content.trim();
@@ -199,11 +206,7 @@ async function synthesize(
 
 /** Simple markdown-to-HTML converter with zero external dependencies. */
 export function markdownToHtml(md: string): string {
-  let html = md
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  let html = md.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
   html = html.replace(/```([a-z0-9_-]*)\n([\s\S]*?)```/g, (_m, lang, code) => {
     return `<pre><code class="language-${lang}">${code.trim()}</code></pre>`;
@@ -225,10 +228,21 @@ export function markdownToHtml(md: string): string {
   html = html.replace(/((?:^\|.*\|\r?\n)+)/gm, (table) => {
     const lines = table.trim().split("\n");
     if (lines.length < 2) return table;
-    const header = lines[0]!.split("|").slice(1, -1).map((c) => `<th>${c.trim()}</th>`).join("");
+    const header = lines[0]!
+      .split("|")
+      .slice(1, -1)
+      .map((c) => `<th>${c.trim()}</th>`)
+      .join("");
     const bodyLines = lines.slice(2);
     const body = bodyLines
-      .map((row) => `<tr>${row.split("|").slice(1, -1).map((c) => `<td>${c.trim()}</td>`).join("")}</tr>`)
+      .map(
+        (row) =>
+          `<tr>${row
+            .split("|")
+            .slice(1, -1)
+            .map((c) => `<td>${c.trim()}</td>`)
+            .join("")}</tr>`,
+      )
       .join("");
     return `<table><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>`;
   });

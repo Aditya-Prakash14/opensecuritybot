@@ -1,8 +1,9 @@
 process.env.NO_COLOR = "1";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findingHeader, formatTriageResult, renderHeroCard, stripAnsi } from "../src/ui.js";
 import type { TriageResult } from "../src/types.js";
+import { findingHeader, formatTriageResult, renderHeroCard, stripAnsi } from "../src/ui.js";
 
 const finding = { id: "F-1", target: "https://example.com", title: "Old jQuery", severity: "high" };
 

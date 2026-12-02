@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline/promises";
-import { type VaptConfig, loadConfig, saveConfig } from "./config.js";
+import { loadConfig, saveConfig, type VaptConfig } from "./config.js";
 import { box, cyan, dim, yellow } from "./ui.js";
 
 interface Provider {
@@ -60,7 +60,12 @@ export async function runSetup(): Promise<VaptConfig> {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   try {
     process.stderr.write(
-      "\n" + box(PROVIDERS.map((p, i) => `${dim(`${i + 1}.`)} ${p.name}`), "setup — connect a model") + "\n\n",
+      "\n" +
+        box(
+          PROVIDERS.map((p, i) => `${dim(`${i + 1}.`)} ${p.name}`),
+          "setup — connect a model",
+        ) +
+        "\n\n",
     );
 
     const pick = (await rl.question(`${dim("1/3")} ${cyan("provider")} ${dim(`[1-${PROVIDERS.length}]`)} (1): `)).trim() || "1";
@@ -69,16 +74,18 @@ export async function runSetup(): Promise<VaptConfig> {
 
     let baseUrl = provider.baseUrl ?? "";
     if (!baseUrl) {
-      baseUrl = (await rl.question(`${dim("1/3")} ${cyan("base url")} ${dim("(OpenAI-compatible, e.g. http://localhost:11434/v1)")}: `)).trim();
+      baseUrl = (
+        await rl.question(`${dim("1/3")} ${cyan("base url")} ${dim("(OpenAI-compatible, e.g. http://localhost:11434/v1)")}: `)
+      ).trim();
     }
     if (!baseUrl) throw new Error("base url is required");
 
     const apiKey = (await maskedQuestion(rl, `${dim("2/3")} ${cyan("api key")} ${dim("(hidden as you type)")}: `)).trim();
     if (!apiKey && !/localhost|127\.0\.0\.1/.test(baseUrl)) {
-      process.stderr.write(yellow("warn: no api key — fine for local endpoints, most providers will reject requests") + "\n");
+      process.stderr.write(`${yellow("warn: no api key — fine for local endpoints, most providers will reject requests")}\n`);
     }
 
-    process.stderr.write(dim("checking available models…") + "\n");
+    process.stderr.write(`${dim("checking available models…")}\n`);
     const live = await fetchModels(baseUrl, apiKey || undefined);
     const models = (live.length ? live : provider.models).slice(0, MAX_MODEL_CHOICES);
 

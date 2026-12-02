@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { dataTag, redactSecrets } from "../src/agent-prompt.js";
-import { triageMemo } from "../src/report.js";
 import { loadCveCache, markKnownExploited } from "../src/cve-cache.js";
 import { loadFindings } from "../src/findings.js";
 import { chat, chatStream } from "../src/llm.js";
-import { buildReport } from "../src/report.js";
+import { buildReport, triageMemo } from "../src/report.js";
 import { assertScanWindow, isInScope, loadScope, scopeEntries } from "../src/scope-guard.js";
 import { parseSessionState } from "../src/session.js";
 import type { Finding, TriageResult } from "../src/types.js";
@@ -39,7 +38,7 @@ test("redaction: secrets are masked in every data block, descriptions survive", 
     raw: {
       request: "GET / HTTP/1.1\r\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz012345\r\nCookie: session=s3cr3tvalue; theme=dark",
       headers: { authorization: "Basic dXNlcjpodW50ZXIyMjI=", "set-cookie": "sid=deadbeefcafe; HttpOnly" },
-      body: 'password=hunter2&user=bob&api_key=AKIAIOSFODNN7EXAMPLE',
+      body: "password=hunter2&user=bob&api_key=AKIAIOSFODNN7EXAMPLE",
       jwt: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
       remote: "https://deploy:ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@github.com/x/y.git",
       key: "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----",
@@ -158,7 +157,10 @@ test("session /load: only valid results and user/assistant turns survive", () =>
       { role: "assistant", content: 42 },
     ],
   });
-  assert.deepEqual(parsed.results.map(([k]) => k), ["F-1"]);
+  assert.deepEqual(
+    parsed.results.map(([k]) => k),
+    ["F-1"],
+  );
   assert.deepEqual(parsed.history, [
     { role: "user", content: "q" },
     { role: "assistant", content: "a" },
@@ -174,7 +176,9 @@ test("report: triage cache is reused across runs and honours analyst edits", asy
   let triageCalls = 0;
   globalThis.fetch = (async (_u: unknown, init: { body: string }) => {
     const prompt = JSON.parse(init.body).messages[1].content as string;
-    const content = prompt.includes("Compose the full VAPT report") ? "REPORT" : (triageCalls++, JSON.stringify(RESULT));
+    const isSynthesis = prompt.includes("Compose the full VAPT report");
+    if (!isSynthesis) triageCalls++;
+    const content = isSynthesis ? "REPORT" : JSON.stringify(RESULT);
     return new Response(JSON.stringify({ choices: [{ message: { content } }] }));
   }) as typeof fetch;
 

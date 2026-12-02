@@ -44,10 +44,13 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
       }
       if (zapAlerts.length > 0) return zapAlerts;
     }
-    throw new Error("expected a non-empty array or { \"findings\": [...] }");
+    throw new Error('expected a non-empty array or { "findings": [...] }');
   } catch (err) {
     // Attempt line-delimited JSON (Nuclei JSONL output)
-    const lines = content.split("\n").map((l) => l.trim()).filter(Boolean);
+    const lines = content
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
     if (lines.length > 0 && lines.every((l) => l.startsWith("{") && l.endsWith("}"))) {
       try {
         return lines.map((l) => {
@@ -95,20 +98,28 @@ function normalizeFinding(input: unknown): { finding: Finding; autoId: boolean }
 export function findingSignature(f: Finding): string {
   const normTarget = (f.target || "").toLowerCase().replace(/\/+$/, "");
   const cveKey = Array.isArray(f.cve) && f.cve.length > 0 ? String(f.cve[0]).toUpperCase() : null;
-  const titleKey = String(f.title || f.template_id || f.id || "").toLowerCase().trim();
+  const titleKey = String(f.title || f.template_id || f.id || "")
+    .toLowerCase()
+    .trim();
   return `${normTarget}::${cveKey ?? titleKey}`;
 }
 
 /** critical=4 … info=0, unknown=-1. One ordering for sort, dedup and drift. */
 export function severityRank(s?: string): number {
   switch ((s ?? "").toLowerCase()) {
-    case "critical": return 4;
-    case "high": return 3;
-    case "medium": return 2;
-    case "low": return 1;
+    case "critical":
+      return 4;
+    case "high":
+      return 3;
+    case "medium":
+      return 2;
+    case "low":
+      return 1;
     case "info":
-    case "informational": return 0;
-    default: return -1;
+    case "informational":
+      return 0;
+    default:
+      return -1;
   }
 }
 

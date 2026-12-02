@@ -46,10 +46,7 @@ test("diff cli: baseline/current/scope resolve through the active workspace", ()
   mkdirSync(ws, { recursive: true });
   fixtures(ws);
   writeFileSync(join(ws, "scope.json"), JSON.stringify({ targets: ["example.com"] }));
-  writeFileSync(
-    join(dir, "config.json"),
-    JSON.stringify({ baseUrl: "https://api.openai.com/v1", model: "stub", activeWorkspace: "acme" }),
-  );
+  writeFileSync(join(dir, "config.json"), JSON.stringify({ baseUrl: "https://api.openai.com/v1", model: "stub", activeWorkspace: "acme" }));
 
   const r = cli(["diff", "-b", "baseline.json", "-c", "current.json", "-s", "scope.json", "--json"], {
     VAPT_CONFIG_DIR: dir,

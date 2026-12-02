@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { loadLedger } from "../src/ledger.js";
-import { type ExecFn, type ExecResult, type RunOptions, assertTargetAllowed, defaultExec, runSkill } from "../src/runner.js";
+import { assertTargetAllowed, defaultExec, type ExecFn, type ExecResult, type RunOptions, runSkill } from "../src/runner.js";
 import type { Skill } from "../src/skills.js";
 
 interface Call {
@@ -72,10 +72,7 @@ test("runner: dry-run executes nothing, confirms nothing, writes nothing", async
   assert.equal(result.failedSteps, 0);
   assert.equal(existsSync(join(dir, "scan-ledger.jsonl")), false);
   assert.equal(existsSync(join(dir, "findings")), false);
-  assert.deepEqual(logs, [
-    `[1/2] httpx ${HTTPX_ARGV.join(" ")}`,
-    `[2/2] nuclei ${NUCLEI_ARGV.join(" ")}`,
-  ]);
+  assert.deepEqual(logs, [`[1/2] httpx ${HTTPX_ARGV.join(" ")}`, `[2/2] nuclei ${NUCLEI_ARGV.join(" ")}`]);
 });
 
 test("runner: happy path writes merged findings and a two-entry ledger", async () => {
@@ -98,15 +95,21 @@ test("runner: happy path writes merged findings and a two-entry ledger", async (
 
   const ledger = loadLedger(join(dir, "scan-ledger.jsonl"));
   assert.equal(ledger.length, 2);
-  assert.deepEqual(ledger.map((e) => [e.step, e.tool, e.argv, e.exitCode]), [
-    [1, "httpx", HTTPX_ARGV, 0],
-    [2, "nuclei", NUCLEI_ARGV, 0],
-  ]);
+  assert.deepEqual(
+    ledger.map((e) => [e.step, e.tool, e.argv, e.exitCode]),
+    [
+      [1, "httpx", HTTPX_ARGV, 0],
+      [2, "nuclei", NUCLEI_ARGV, 0],
+    ],
+  );
   assert.equal(ledger[0]!.skill, SKILL.name);
   assert.equal(ledger[0]!.target, TARGET);
   assert.equal(ledger[0]!.outputBytes, Buffer.byteLength(httpxStdout));
   assert.match(ledger[0]!.outputSha256, /^[a-f0-9]{64}$/);
-  assert.deepEqual(calls.map((c) => c.timeoutMs), [5000, 120000]); // step default when unset
+  assert.deepEqual(
+    calls.map((c) => c.timeoutMs),
+    [5000, 120000],
+  ); // step default when unset
 });
 
 test("runner: out-of-scope target throws before any exec", async () => {
@@ -123,10 +126,7 @@ test("runner: metadata endpoints are refused even when in scope", async () => {
   assert.throws(() => assertTargetAllowed("METADATA.GOOGLE.INTERNAL:80", ["metadata.google.internal"]), /metadata/);
   assert.throws(() => assertTargetAllowed("[fd00:ec2::254]:8080", ["fd00:ec2::254"]), /metadata/);
   const { calls, exec } = stubExec();
-  await assert.rejects(
-    runSkill(opts(dir, { target: "169.254.169.254", scopeEntries: ["169.254.169.254"] }), exec),
-    /metadata/,
-  );
+  await assert.rejects(runSkill(opts(dir, { target: "169.254.169.254", scopeEntries: ["169.254.169.254"] }), exec), /metadata/);
   assert.deepEqual(calls, []);
 });
 
@@ -177,10 +177,13 @@ test("runner: failing step is ledgered and counted, later steps still run", asyn
   assert.equal(JSON.parse(readFileSync(result.findingsPath!, "utf8"))[0].id, "t-1");
 
   const ledger = loadLedger(join(dir, "scan-ledger.jsonl"));
-  assert.deepEqual(ledger.map((e) => [e.step, e.exitCode]), [
-    [1, 1],
-    [2, 0],
-  ]);
+  assert.deepEqual(
+    ledger.map((e) => [e.step, e.exitCode]),
+    [
+      [1, 1],
+      [2, 0],
+    ],
+  );
   assert.equal(ledger[0]!.outputBytes, 0); // failed step had no stdout
   assert.match(logs.find((l) => l.startsWith("step 1 failed:"))!, /^step 1 failed: connection refused/);
   assert.ok(logs.find((l) => l.startsWith("step 1 failed:"))!.length <= "step 1 failed: ".length + 200);

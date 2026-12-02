@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Node.js:** the minimum supported version is now 22 — Node 20 reached end-of-life in
+  April 2026. CI runs the suite on Node 22, 24 and 26 (Linux) plus 26 (macOS).
 - **Scope:** a bare host now authorizes only itself. `acme.com` no longer matches
   `app.acme.com`; add `*.acme.com` to keep subdomains in scope. Affected findings are
   dropped as out of scope (fail closed), never processed by mistake.
@@ -52,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Releases are prepared by release-please from conventional commits (release PR ➜ tag +
+  GitHub release ➜ the existing OIDC publish workflow). Manual steps remain documented in
+  `RELEASING.md`.
+- Repo tooling: Biome lint/format (`npm run lint`, `npm run format`) and enforced test-coverage
+  floors (`npm run test:coverage`) run in CI, alongside an npm-tarball content check.
 - Anthropic `max_tokens` default raised from 4096 to 16000; a reply cut off at the output
   limit now ends with a visible `[truncated: …]` marker on every provider.
 - An `owaspCategory` that is not an OWASP Top 10 (2021) id flags the result for manual review.
@@ -63,6 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Every GitHub Actions workflow pins actions to a full commit SHA (kept current by
+  dependabot); CodeQL scans every push and PR, PRs get a dependency review, and each
+  release attaches a generated SPDX SBOM.
 - Terminal control characters are stripped from scanner data on load and from all LLM output.
 - `/load` keeps only valid triage results and user/assistant history turns.
 

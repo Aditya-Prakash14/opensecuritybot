@@ -81,7 +81,10 @@ function headers(key: string | undefined): Record<string, string> {
 /**
  * Format request URL, headers, and payload according to provider (Anthropic native messages vs OpenAI chat completions).
  */
-export function buildLlmRequest(messages: ChatMessage[], stream = false): {
+export function buildLlmRequest(
+  messages: ChatMessage[],
+  stream = false,
+): {
   url: string;
   headers: Record<string, string>;
   body: string;
@@ -89,11 +92,7 @@ export function buildLlmRequest(messages: ChatMessage[], stream = false): {
 } {
   const { base, model, key, temperature, isAnthropic } = llmConfig();
   if (isAnthropic) {
-    const url = base.endsWith("/messages")
-      ? base
-      : base.endsWith("/v1")
-        ? `${base}/messages`
-        : `${base}/v1/messages`;
+    const url = base.endsWith("/messages") ? base : base.endsWith("/v1") ? `${base}/messages` : `${base}/v1/messages`;
 
     const systemParts: string[] = [];
     const nonSystem: Array<{ role: "user" | "assistant"; content: string }> = [];
@@ -159,10 +158,10 @@ async function waitRetry(res?: Response, detail = ""): Promise<void> {
   const retryHeader = res?.headers?.get("retry-after");
   let parsed = retryHeader ? Number(retryHeader) * 1000 : null;
   if (!parsed && detail) {
-    const match = detail.match(/try again in ([\d\.]+)s/i) || detail.match(/in ([\d\.]+) seconds/i);
-    if (match && match[1]) {
+    const match = detail.match(/try again in ([\d.]+)s/i) || detail.match(/in ([\d.]+) seconds/i);
+    if (match?.[1]) {
       const sec = parseFloat(match[1]);
-      if (!isNaN(sec) && sec > 0) parsed = Math.ceil(sec) * 1000;
+      if (!Number.isNaN(sec) && sec > 0) parsed = Math.ceil(sec) * 1000;
     }
   }
   const configured = process.env.VAPT_LLM_RETRY_DELAY_MS ? Number(process.env.VAPT_LLM_RETRY_DELAY_MS) : undefined;
@@ -292,9 +291,7 @@ export async function* chatStream(messages: ChatMessage[]): AsyncGenerator<strin
           if (parsed?.type === "message_stop") return;
           const delta =
             parsed?.choices?.[0]?.delta?.content ??
-            (parsed?.type === "content_block_delta" && parsed?.delta?.type === "text_delta"
-              ? parsed.delta.text
-              : undefined);
+            (parsed?.type === "content_block_delta" && parsed?.delta?.type === "text_delta" ? parsed.delta.text : undefined);
           if (typeof delta === "string" && delta) yield stripControl(delta);
           // Some providers put the last text and the limit signal in the same chunk: text first, then the marker.
           if (parsed?.choices?.[0]?.finish_reason === "length" || parsed?.delta?.stop_reason === "max_tokens") yield TRUNCATED;
@@ -315,7 +312,11 @@ export async function* chatStream(messages: ChatMessage[]): AsyncGenerator<strin
 
 /** Parse a JSON object out of an LLM reply, tolerating prose wrappers and ``` fences. */
 export function parseJsonLoose(text: string): unknown {
-  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+  const cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```\s*$/, "")
+    .trim();
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   const candidates = start >= 0 && end > start ? [cleaned, cleaned.slice(start, end + 1)] : [cleaned];

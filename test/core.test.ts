@@ -4,15 +4,17 @@ import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fetchNvdCve, findCveIds, loadCveCache, prefetchMissingCves } from "../src/cve-cache.js";
+import { dataTag } from "../src/agent-prompt.js";
 import { loadConfig, saveConfig } from "../src/config.js";
+import { fetchNvdCve, findCveIds, loadCveCache } from "../src/cve-cache.js";
+import { compareFindings, renderDiffHtml, renderDiffMarkdown } from "../src/diff.js";
 import { deduplicateFindings, loadFindings } from "../src/findings.js";
 import { buildLlmRequest, chat, chatStream, estimateMessageTokens, estimateTokens, parseJsonLoose } from "../src/llm.js";
-import { buildReport, markdownToHtml, renderReportHtml } from "../src/report.js";
+import { buildReport, renderReportHtml } from "../src/report.js";
 import { isInScope, scopeEntries } from "../src/scope-guard.js";
+import { slashCompleter } from "../src/session.js";
 import { triageFindingJson } from "../src/triage.js";
-import { crossCheckCves, validateTriageResult } from "../src/verify.js";
-import { dataTag } from "../src/agent-prompt.js";
+import type { Finding, TriageResult } from "../src/types.js";
 import {
   box,
   findingHeader,
@@ -25,16 +27,8 @@ import {
   truncate,
   visibleLength,
 } from "../src/ui.js";
-import { slashCompleter } from "../src/session.js";
-import { compareFindings, renderDiffHtml, renderDiffMarkdown } from "../src/diff.js";
-import {
-  createWorkspace,
-  getActiveWorkspace,
-  listWorkspaces,
-  resolveWorkspacePath,
-  setActiveWorkspace,
-} from "../src/workspace.js";
-import type { Finding, TriageResult } from "../src/types.js";
+import { crossCheckCves, validateTriageResult } from "../src/verify.js";
+import { createWorkspace, getActiveWorkspace, listWorkspaces, resolveWorkspacePath, setActiveWorkspace } from "../src/workspace.js";
 
 const ENTRIES = ["example.com", "*.api.example.com", "10.10.0.0/24"];
 
@@ -209,10 +203,7 @@ test("findings: parses Nuclei JSONL and OWASP ZAP export format", () => {
 test("findings: oversized evidence is capped and not duplicated at the top level", () => {
   const dir = mkdtempSync(join(tmpdir(), "vapt-cap-"));
   const file = join(dir, "findings.json");
-  writeFileSync(
-    file,
-    JSON.stringify([{ id: "F-1", target: "https://a.example.com", title: "big", response: "x".repeat(20_000) }]),
-  );
+  writeFileSync(file, JSON.stringify([{ id: "F-1", target: "https://a.example.com", title: "big", response: "x".repeat(20_000) }]));
   const out = loadFindings(file);
   assert.ok(JSON.stringify(out.findings[0]).length < 9000, "20KB evidence must not reach prompts");
   assert.match(String(out.findings[0]!.raw), /evidence omitted/);
@@ -268,7 +259,12 @@ test("verify: valid result passes, bad enums throw", () => {
   const idx = loadCveCache(cacheDir());
   const tr: TriageResult = {
     findingId: "F-1",
-    triage: { isLikelyTruePositive: true, reasoning: "version string matched CVE-2020-11022", adjustedSeverity: "medium", owaspCategory: "A06:2021" },
+    triage: {
+      isLikelyTruePositive: true,
+      reasoning: "version string matched CVE-2020-11022",
+      adjustedSeverity: "medium",
+      owaspCategory: "A06:2021",
+    },
     explanation: "outdated library",
     remediation: { summary: "upgrade", steps: ["bump to 3.5.0"], references: [] },
     confidence: "high",
@@ -345,10 +341,14 @@ test("report: triages each finding, then synthesizes; failures are noted", async
   t.after(restore);
 
   const logs: string[] = [];
-  const out = await buildReport([makeFinding("F-A"), makeFinding("F-B")], {
-    scope: { targets: ["example.com"] },
-    cache: loadCveCache(cacheDir()),
-  }, (msg) => logs.push(msg));
+  const out = await buildReport(
+    [makeFinding("F-A"), makeFinding("F-B")],
+    {
+      scope: { targets: ["example.com"] },
+      cache: loadCveCache(cacheDir()),
+    },
+    (msg) => logs.push(msg),
+  );
   assert.equal(prompts.length, 4); // 2 triage + 1 repair retry for F-B + 1 synthesis
   assert.ok(logs.some((l) => l.includes("triaged [")));
   assert.equal(out.failures.length, 1);
@@ -371,7 +371,8 @@ test("report: all triage failures throw instead of producing an empty report", a
 });
 
 test("report: markdownToHtml and renderReportHtml output styled HTML report", () => {
-  const md = "# Assessment Report\n\n**High** risk found on `api.example.com`.\n\n- Step 1\n- Step 2\n\n| ID | Severity |\n|---|---|\n| F-1 | High |\n";
+  const md =
+    "# Assessment Report\n\n**High** risk found on `api.example.com`.\n\n- Step 1\n- Step 2\n\n| ID | Severity |\n|---|---|\n| F-1 | High |\n";
   const html = renderReportHtml(md, "Test Report");
   assert.ok(html.includes("<!DOCTYPE html>"));
   assert.ok(html.includes("<title>Test Report</title>"));
@@ -431,7 +432,10 @@ test("chat: retries once on 429, fails fast on other HTTP errors", async (t) => 
   assert.equal(calls, 2);
 
   calls = 0;
-  globalThis.fetch = (async () => (calls++, reply(400, ""))) as typeof fetch;
+  globalThis.fetch = (async () => {
+    calls++;
+    return reply(400, "");
+  }) as typeof fetch;
   await assert.rejects(() => chat([{ role: "user", content: "hi" }]), /LLM HTTP 400/);
   assert.equal(calls, 1);
 });
@@ -480,10 +484,7 @@ test("chatStream: retries connection on 429 before streaming starts", async (t) 
   const orig = globalThis.fetch;
   t.after(() => (globalThis.fetch = orig));
   let calls = 0;
-  const sse = [
-    'data: {"choices":[{"delta":{"content":"retry-ok"}}]}\n\n',
-    "data: [DONE]\n\n",
-  ];
+  const sse = ['data: {"choices":[{"delta":{"content":"retry-ok"}}]}\n\n', "data: [DONE]\n\n"];
   globalThis.fetch = (async () => {
     if (++calls === 1) return new Response("rate limited", { status: 429 });
     return new Response(
@@ -647,7 +648,6 @@ test("session: slash completer suggests commands and finding ids", () => {
   assert.deepEqual(slashCompleter("hello", []), [[], "hello"]);
 });
 
-
 test("agent-prompt: dataTag wraps objects in tagged block", () => {
   const tagged = dataTag("scope", { engagement: "Test" });
   assert.ok(tagged.startsWith("<scope>\n"));
@@ -673,7 +673,10 @@ test("config: save/load roundtrip with owner-only permissions", () => {
     assert.equal(path, join(dir, "config.json"));
     assert.equal(loadConfig()?.model, "anthropic/claude-sonnet-4.5");
     assert.equal(loadConfig()?.apiKey, "sk-test");
-    assert.equal(statSync(path).mode & 0o777, 0o600);
+    if (process.platform !== "win32") {
+      // Windows has no POSIX permission bits; the 0600 write is best-effort there.
+      assert.equal(statSync(path).mode & 0o777, 0o600);
+    }
   } finally {
     delete process.env.VAPT_CONFIG_DIR;
   }
@@ -740,11 +743,10 @@ test("diff: cli command executes and emits structured json", () => {
   writeFileSync(bPath, JSON.stringify([{ id: "F-1", target: "example.com", title: "Bug A", severity: "high" }]));
   writeFileSync(cPath, JSON.stringify([{ id: "F-2", target: "example.com", title: "Bug B", severity: "low" }]));
 
-  const r = spawnSync(
-    process.execPath,
-    ["--import", "tsx", "src/cli.ts", "diff", "-b", bPath, "-c", cPath, "--json"],
-    { cwd: process.cwd(), encoding: "utf8" },
-  );
+  const r = spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", "diff", "-b", bPath, "-c", cPath, "--json"], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+  });
   assert.equal(r.status, 0);
   const parsed = JSON.parse(r.stdout);
   assert.equal(parsed.baselineTotal, 1);

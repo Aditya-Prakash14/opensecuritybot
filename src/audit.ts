@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { SYSTEM_PROMPT } from "./agent-prompt.js";
-import { type ChatMessage, chat, parseJsonLoose } from "./llm.js";
 import { appendLedger } from "./ledger.js";
+import { type ChatMessage, chat, parseJsonLoose } from "./llm.js";
 import { skillsDir } from "./skills.js";
 import type { Finding } from "./types.js";
 
@@ -15,15 +15,70 @@ import type { Finding } from "./types.js";
  */
 
 const SKIP_DIRS = new Set([
-  ".git", ".hg", ".svn", "node_modules", "dist", "build", "out", "coverage", ".next", ".nuxt",
-  ".venv", "venv", "__pycache__", "vendor", "target", ".vercel", ".idea", ".vscode", "cve-cache", "report",
+  ".git",
+  ".hg",
+  ".svn",
+  "node_modules",
+  "dist",
+  "build",
+  "out",
+  "coverage",
+  ".next",
+  ".nuxt",
+  ".venv",
+  "venv",
+  "__pycache__",
+  "vendor",
+  "target",
+  ".vercel",
+  ".idea",
+  ".vscode",
+  "cve-cache",
+  "report",
 ]);
 
 const BINARY_EXT = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".avif", ".pdf", ".zip", ".gz", ".tgz",
-  ".tar", ".bz2", ".7z", ".rar", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp3", ".mp4", ".mov",
-  ".avi", ".wav", ".exe", ".dll", ".so", ".dylib", ".bin", ".class", ".jar", ".wasm", ".pyc", ".o",
-  ".a", ".db", ".sqlite", ".snap", ".map",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".bmp",
+  ".ico",
+  ".webp",
+  ".avif",
+  ".pdf",
+  ".zip",
+  ".gz",
+  ".tgz",
+  ".tar",
+  ".bz2",
+  ".7z",
+  ".rar",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".otf",
+  ".eot",
+  ".mp3",
+  ".mp4",
+  ".mov",
+  ".avi",
+  ".wav",
+  ".exe",
+  ".dll",
+  ".so",
+  ".dylib",
+  ".bin",
+  ".class",
+  ".jar",
+  ".wasm",
+  ".pyc",
+  ".o",
+  ".a",
+  ".db",
+  ".sqlite",
+  ".snap",
+  ".map",
 ]);
 
 export const MAX_FILE_BYTES = 200_000;
@@ -36,11 +91,20 @@ export const DEFAULT_PACKS = ["audit-mode", "validation-rules", "attack-classes"
 
 /** Companion packs are added when the source matches their vocabulary; order is priority. */
 const PACK_SIGNALS: Array<[string, RegExp]> = [
-  ["web-protocol-and-auth", /\b(express|fastify|koa|hapi|nestjs|nextjs|django|flask|fastapi|rails|laravel|spring|actix|jwt|oauth|oidc|saml|passkey|csrf|session|cookie)\b/i],
+  [
+    "web-protocol-and-auth",
+    /\b(express|fastify|koa|hapi|nestjs|nextjs|django|flask|fastapi|rails|laravel|spring|actix|jwt|oauth|oidc|saml|passkey|csrf|session|cookie)\b/i,
+  ],
   ["client-side", /\b(react|vue|svelte|angular|jquery|postmessage|innerhtml|localstorage|serviceworker)\b/i],
   ["ai-and-llm", /\b(openai|anthropic|langchain|llamaindex|ollama|huggingface|transformers|embedding|vectorstore|mcp|systemprompt)\b/i],
-  ["cloud-and-deployment", /\b(kubernetes|terraform|helm|cloudformation|serverless|lambda|dockerfile|docker-compose|iam|firebase|supabase)\b/i],
-  ["supply-chain-and-release", /(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|cargo\.lock|go\.sum|requirements\.txt|\.github\/workflows)/i],
+  [
+    "cloud-and-deployment",
+    /\b(kubernetes|terraform|helm|cloudformation|serverless|lambda|dockerfile|docker-compose|iam|firebase|supabase)\b/i,
+  ],
+  [
+    "supply-chain-and-release",
+    /(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|cargo\.lock|go\.sum|requirements\.txt|\.github\/workflows)/i,
+  ],
   ["protocols-rpc-and-messaging", /\b(grpc|graphql|protobuf|thrift|kafka|rabbitmq|amqp|sqs|nats|webhook|websocket)\b/i],
   ["data-isolation-and-lifecycle", /\b(tenant|org_?id|workspace_?id|account_?id|redis|elasticsearch|opensearch|retention|softdelete)\b/i],
   ["memory-safety-and-binary", /\.(c|h|cc|cpp|cxx|hpp|rs|zig)\b|unsafe\s*\{/i],
@@ -104,7 +168,9 @@ export function auditDir(): string {
 export function loadKnowledgePacks(dir: string = auditDir()): KnowledgePack[] {
   let files: string[];
   try {
-    files = readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
+    files = readdirSync(dir)
+      .filter((f) => f.endsWith(".md"))
+      .sort();
   } catch (e) {
     throw new Error(`audit knowledge not found or unreadable at ${dir} (${(e as Error).message})`);
   }
@@ -135,28 +201,34 @@ export function selectPacks(packs: KnowledgePack[], requested: string[] | undefi
   if (requested?.length) {
     return requested[0] === "all" ? packs : [...new Set(requested)].map(pick);
   }
-  const haystack = files.map((f) => `${f.rel}\n${f.text.slice(0, 4000)}`).join("\n").slice(0, 400_000);
+  const haystack = files
+    .map((f) => `${f.rel}\n${f.text.slice(0, 4000)}`)
+    .join("\n")
+    .slice(0, 400_000);
   const companions = PACK_SIGNALS.filter(([name, re]) => byName.has(name) && re.test(haystack))
     .slice(0, MAX_AUTO_PACKS)
     .map(([name]) => name);
   return [...DEFAULT_PACKS.filter((n) => byName.has(n)), ...companions].map(pick);
 }
 
+/** Repo-relative paths use forward slashes on every platform (matches the source-file tags). */
+const relPath = (from: string, to: string): string => relative(from, to).replaceAll("\\", "/");
+
 export function collectSourceFiles(root: string): { files: SourceFile[]; skipped: string[] } {
   const files: SourceFile[] = [];
   const skipped: string[] = [];
 
   const walk = (dir: string): void => {
-    let entries;
+    let entries: Dirent[];
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {
-      skipped.push(`${relative(root, dir) || "."}/: unreadable`);
+      skipped.push(`${relPath(root, dir) || "."}/: unreadable`);
       return;
     }
     for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
       const full = join(dir, entry.name);
-      const rel = relative(root, full);
+      const rel = relPath(root, full);
       if (entry.isSymbolicLink()) {
         skipped.push(`${rel}: symlink not followed`);
       } else if (entry.isDirectory()) {
@@ -417,5 +489,12 @@ export async function auditRepo(opts: AuditOptions): Promise<AuditResult> {
     outputBytes: Buffer.byteLength(json),
   });
 
-  return { findingsPath, findings, filesScanned: files.length, filesSkipped: skipped, calls: chunks.length, packs: packs.map((p) => p.name) };
+  return {
+    findingsPath,
+    findings,
+    filesScanned: files.length,
+    filesSkipped: skipped,
+    calls: chunks.length,
+    packs: packs.map((p) => p.name),
+  };
 }

@@ -1,4 +1,4 @@
-import { DATA_RULE, SYSTEM_PROMPT, dataTag } from "./agent-prompt.js";
+import { DATA_RULE, dataTag, SYSTEM_PROMPT } from "./agent-prompt.js";
 import { findCveIds } from "./cve-cache.js";
 import { severityRank } from "./findings.js";
 import { type ChatMessage, chat, chatStream, parseJsonLoose } from "./llm.js";

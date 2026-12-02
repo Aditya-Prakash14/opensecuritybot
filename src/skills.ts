@@ -37,7 +37,9 @@ export function skillsDir(): string {
 export function loadSkills(dir: string = skillsDir()): Skill[] {
   let files: string[];
   try {
-    files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+    files = readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .sort();
   } catch (e) {
     throw new Error(`skills directory not found or unreadable at ${dir} (${(e as Error).message})`);
   }

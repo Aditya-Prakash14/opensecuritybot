@@ -41,7 +41,12 @@ export const DOCS = [
   { slug: "verification", title: "Verification", section: "Guides", description: "How triage output is checked before you trust it." },
   { slug: "reports", title: "Reports", section: "Guides", description: "From findings to a client-ready VAPT report." },
   { slug: "cli-reference", title: "CLI reference", section: "Reference", description: "Every command, flag and environment variable." },
-  { slug: "agent-integration", title: "Agent integration", section: "Reference", description: "Drive vapt from coding agents; AG-UI and MCP roadmap." },
+  {
+    slug: "agent-integration",
+    title: "Agent integration",
+    section: "Reference",
+    description: "Drive vapt from coding agents; AG-UI and MCP roadmap.",
+  },
   { slug: "security", title: "Security", section: "Project", description: "Threat model, disclosure policy and hard boundaries." },
   { slug: "changelog", title: "Changelog", section: "Project", description: "Release history." },
 ];
@@ -140,7 +145,7 @@ ${groupHtml}
 }
 
 function tocRail(toc) {
-  const items = (toc ?? []).filter((entry) => entry && entry.id && entry.text);
+  const items = (toc ?? []).filter((entry) => entry?.id && entry.text);
   if (!items.length) return "";
   const list = items
     .map((entry) => {
@@ -164,10 +169,14 @@ function pager(prev, next) {
   if (!p && !n) return "";
   const parts = [];
   if (p) {
-    parts.push(`        <a class="pager-link pager-prev" href="${p.href}"><span class="pager-label">← Previous</span><span class="pager-title">${esc(p.title)}</span></a>`);
+    parts.push(
+      `        <a class="pager-link pager-prev" href="${p.href}"><span class="pager-label">← Previous</span><span class="pager-title">${esc(p.title)}</span></a>`,
+    );
   }
   if (n) {
-    parts.push(`        <a class="pager-link pager-next" href="${n.href}"><span class="pager-label">Next →</span><span class="pager-title">${esc(n.title)}</span></a>`);
+    parts.push(
+      `        <a class="pager-link pager-next" href="${n.href}"><span class="pager-label">Next →</span><span class="pager-title">${esc(n.title)}</span></a>`,
+    );
   }
   return `      <nav class="pager" aria-label="Pagination">
 ${parts.join("\n")}

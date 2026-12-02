@@ -2,10 +2,7 @@ import type { TriageResult } from "./types.js";
 import { VERSION } from "./version.js";
 
 function ansi(open: string): (s: string) => string {
-  return (s) =>
-    process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.stderr.isTTY)
-      ? `\x1b[${open}m${s}\x1b[0m`
-      : s;
+  return (s) => (process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.stderr.isTTY) ? `\x1b[${open}m${s}\x1b[0m` : s);
 }
 
 export const bold = ansi("1");
@@ -53,11 +50,13 @@ export function severityBadge(severity?: string): string {
 }
 
 export function stripAnsi(s: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: matching the ANSI escape (ESC) is the point
   return s.replace(/\x1b\[[0-9;]*m/g, "");
 }
 
 /** Drop C0/C1 control chars (keeps \n and \t) so untrusted text cannot drive the terminal. */
 export function stripControl(s: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point
   return s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 }
 
@@ -74,7 +73,7 @@ function padTo(s: string, width: number): string {
 export function truncate(s: string, width: number): string {
   const plain = stripAnsi(s);
   if (width <= 1 || plain.length <= width) return s;
-  return plain.slice(0, width - 1) + "…";
+  return `${plain.slice(0, width - 1)}…`;
 }
 
 /** Rounded-corner box with an optional title, Claude-style. */
@@ -84,11 +83,7 @@ export function box(lines: string[], title?: string): string {
   const mid = width - 2;
   const head = title ? `─ ${title} ` : "─";
   const topMid = head + "─".repeat(Math.max(0, mid - visibleLength(head)));
-  const rows = [
-    dim(`╭${topMid}╮`),
-    ...lines.map((l) => `${dim("│")} ${padTo(l, width - 4)} ${dim("│")}`),
-    dim(`╰${"─".repeat(mid)}╯`),
-  ];
+  const rows = [dim(`╭${topMid}╮`), ...lines.map((l) => `${dim("│")} ${padTo(l, width - 4)} ${dim("│")}`), dim(`╰${"─".repeat(mid)}╯`)];
   return rows.join("\n");
 }
 
@@ -147,7 +142,7 @@ export function findingHeader(
   const badge = severityBadge(f.severity);
   const line1 = `${bold(f.id)} — ${title}  ${badge}${position?.kev ? ` ${red("KEV")}` : ""}`;
   const line2 = `${dim("target:")} ${cyan(f.target)}${f.tool ? `  ${dim("·  tool:")} ${dim(f.tool)}` : ""}`;
-  return "\n" + box([line1, line2], `finding ${f.id}${position?.index ? ` · ${position.index}/${position.total}` : ""}`) + "\n";
+  return `\n${box([line1, line2], `finding ${f.id}${position?.index ? ` · ${position.index}/${position.total}` : ""}`)}\n`;
 }
 
 /** Simple ASCII/ANSI progress bar: [████████░░░░░░░░] 50% (5/10) */
@@ -165,7 +160,11 @@ const starFrames = ["✻", "✽", "✾", "✳", "✢", "✹"];
 /** Claude-style thinking indicator on stderr: ✻ verb… (Ns). No-op on non-TTY. */
 export function spinner(text: string): { stop: (final?: string) => void } {
   if (!process.stderr.isTTY) {
-    return { stop: (final) => { if (final) process.stderr.write(final + "\n"); } };
+    return {
+      stop: (final) => {
+        if (final) process.stderr.write(`${final}\n`);
+      },
+    };
   }
   const started = Date.now();
   let frame = 0;
@@ -186,7 +185,7 @@ export function spinner(text: string): { stop: (final?: string) => void } {
       stopped = true;
       clearInterval(timer);
       process.stderr.write("\r\x1b[2K");
-      if (final) process.stderr.write(final + "\n");
+      if (final) process.stderr.write(`${final}\n`);
     },
   };
 }
@@ -253,10 +252,7 @@ export function renderMarkdownLine(line: string): string {
 }
 
 /** Stream chunks to stdout, rendering markdown line by line. */
-export async function streamMarkdown(
-  chunks: AsyncIterable<string>,
-  opts: { onFirstChunk?: () => void } = {},
-): Promise<string> {
+export async function streamMarkdown(chunks: AsyncIterable<string>, opts: { onFirstChunk?: () => void } = {}): Promise<string> {
   let first = true;
   let full = "";
   let buf = "";
@@ -267,23 +263,22 @@ export async function streamMarkdown(
     }
     full += chunk;
     buf += chunk;
-    let nl: number;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      process.stdout.write(renderMarkdownLine(buf.slice(0, nl)) + "\n");
+    let nl = buf.indexOf("\n");
+    while (nl >= 0) {
+      process.stdout.write(`${renderMarkdownLine(buf.slice(0, nl))}\n`);
       buf = buf.slice(nl + 1);
+      nl = buf.indexOf("\n");
     }
   }
   if (first) opts.onFirstChunk?.(); // empty stream — clear the indicator anyway
-  if (buf) process.stdout.write(renderMarkdownLine(buf) + "\n");
+  if (buf) process.stdout.write(`${renderMarkdownLine(buf)}\n`);
   return full;
 }
 
 /** Boxed, severity-colored terminal card for a structured triage result. */
 export function formatTriageResult(r: TriageResult): string {
   const badge = severityBadge(r.triage.adjustedSeverity);
-  const statusPill = r.triage.isLikelyTruePositive
-    ? green("likely true positive")
-    : yellow("likely false positive");
+  const statusPill = r.triage.isLikelyTruePositive ? green("likely true positive") : yellow("likely false positive");
 
   const lines: string[] = [
     `${dim("triage")}     ${statusPill} · ${badge} · confidence ${r.confidence}${r.triage.owaspCategory ? ` · owasp ${r.triage.owaspCategory}` : ""}`,
