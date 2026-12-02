@@ -88,6 +88,10 @@ test("scope: local paths match as paths only, exact dir or below it", () => {
   assert.equal(isInScope("/home/me/repo/src/a.ts", ["./src"]), true, "relative entries match the target tail");
   assert.equal(isInScope("/home/me/repo/src/a.ts", ["repo/nested"]), false);
   assert.equal(isInScope("/home/me/repo/src/a.ts", ["other/src"]), false);
+  // Windows drive-letter paths are scoped as paths too (separators normalized).
+  assert.equal(isInScope("C:\\repo\\src\\a.ts", ["C:\\repo"]), true, "a drive-letter directory covers its files");
+  assert.equal(isInScope("C:\\repo-other", ["C:\\repo"]), false, "drive-letter prefix must be a path segment");
+  assert.equal(isInScope("C:/repo/src/a.ts", ["C:/repo"]), true, "forward-slash drive-letter form matches too");
   // A path target can never match a host entry, and vice versa.
   assert.equal(isInScope("/home/me/repo", ["example.com", "10.10.0.0/24"]), false);
   assert.equal(isInScope("example.com", ["/home/me/repo"]), false);
