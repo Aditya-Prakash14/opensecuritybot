@@ -112,8 +112,8 @@ export function hostOf(value: string): string {
   return (bracketed ? bracketed[1]! : stripPort(raw)).toLowerCase();
 }
 
-/** Local source paths (e.g. `vapt audit`) are scoped as paths, never as hosts. */
-const isPathLike = (value: string): boolean => /^(~?\/|\.{1,2}\/)/.test(value.trim());
+/** Local source paths (e.g. `vapt audit`) are scoped as paths, never as hosts; Windows drive (`C:\`) and UNC (`\\server`) forms count too. */
+const isPathLike = (value: string): boolean => /^(~?\/|\.{1,2}\/|[A-Za-z]:[\\/]|\\\\)/.test(value.trim());
 
 /** Exclusions ("!entry") win over inclusions, for path entries as for host entries. */
 export function isInScope(target: string, entries: string[]): boolean {
@@ -123,7 +123,8 @@ export function isInScope(target: string, entries: string[]): boolean {
     const matchesPath = (raw: string) => {
       if (!isPathLike(raw)) return false;
       const scoped = normalizePath(raw);
-      if (scoped.startsWith("/")) return path === scoped || path.startsWith(`${scoped}/`);
+      // Absolute entries (`/x`, `C:/x`, `//server/share`) cover the same path or anything below it.
+      if (isAbsolutePath(scoped)) return path === scoped || path.startsWith(`${scoped}/`);
       // Relative entries (`./src`, `myrepo/src`) match the same tail of an absolute target.
       return path === scoped || path.endsWith(`/${scoped}`) || path.includes(`/${scoped}/`);
     };
@@ -166,11 +167,17 @@ export function filterInScope(findings: Finding[], entries: string[]): { inScope
   return { inScope, outOfScope };
 }
 
-/** `~`, trailing slashes and a leading `./` never change which path a scope entry means. */
+/** True for POSIX-absolute (`/x`), Windows drive (`C:/x`) and UNC (`//server/share`) paths after normalization. */
+function isAbsolutePath(p: string): boolean {
+  return p.startsWith("/") || /^[A-Za-z]:\//.test(p);
+}
+
+/** `~`, trailing slashes, a leading `./` and Windows separators never change which path a scope entry means. */
 function normalizePath(value: string): string {
   const v = value
     .trim()
-    .replace(/^~(?=\/|$)/, homedir())
+    .replace(/\\/g, "/")
+    .replace(/^~(?=\/|$)/, homedir().replace(/\\/g, "/"))
     .replace(/\/+$/, "")
     .replace(/^\.\//, "");
   return v || "/";
