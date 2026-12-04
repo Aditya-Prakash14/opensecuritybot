@@ -5,6 +5,35 @@ All notable changes to `opensecuritybot` (bin: `vapt`) are recorded here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0](https://github.com/Aditya-Prakash14/opensecuritybot/compare/opensecuritybot-v0.5.2...opensecuritybot-v0.6.0) (2026-12-04)
+
+
+### Added
+
+* add documentation, CLI progress bars, CI workflows, and reporting utilities ([75f7e7f](https://github.com/Aditya-Prakash14/opensecuritybot/commit/75f7e7fd4fd33b1036cda055fa8b4fd71421aa01))
+* enhance reporting and execution features ([1e9cd59](https://github.com/Aditya-Prakash14/opensecuritybot/commit/1e9cd590289194a710296e05047a0e356afa6cf8))
+* increase LLM retry attempts and enhance CLI output with rich UI elements ([c72f3d2](https://github.com/Aditya-Prakash14/opensecuritybot/commit/c72f3d23202054fab3d119c32b63264b0fb3ca7c))
+* security hardening, triage trust, scan skills and TUI data (0.6 candidate) ([7a7b174](https://github.com/Aditya-Prakash14/opensecuritybot/commit/7a7b174cc2e2555ebc293ad16b1dad37e54b3dcc))
+* source-code audit via vendored attack-class knowledge ([23139bb](https://github.com/Aditya-Prakash14/opensecuritybot/commit/23139bb1106e48e7d5462ea67f373dda4677d2ab))
+* **web:** monorepo docs site in apps/docs with zero-dependency build ([f5d6231](https://github.com/Aditya-Prakash14/opensecuritybot/commit/f5d62313db77479e13c8de6664dc3e9b1f289b44))
+
+
+### Fixed
+
+* ensure .vercel directory is ignored in git ([738af66](https://github.com/Aditya-Prakash14/opensecuritybot/commit/738af66e820a50b94b397319a3a0262c23bab73c))
+* **scope-guard:** scope Windows drive-letter and UNC paths as paths ([eacbc70](https://github.com/Aditya-Prakash14/opensecuritybot/commit/eacbc7048a25c5e96f0123c2700973ad84a521bc))
+* **scope-guard:** scope Windows drive-letter and UNC paths as paths ([c611244](https://github.com/Aditya-Prakash14/opensecuritybot/commit/c611244094ee684c6804bfac44a823601b90a0a1))
+* **skills:** resolve bundled skills relative to the package, not cwd ([dc9e0d7](https://github.com/Aditya-Prakash14/opensecuritybot/commit/dc9e0d7688be0d778d143b12529a9299485993da))
+* update contributing guidelines header for clarity ([2ae947f](https://github.com/Aditya-Prakash14/opensecuritybot/commit/2ae947fce949cb49cfe69abac9758b73c374e3b8))
+* update environment variable names for consistency and clarity ([6f9ddf2](https://github.com/Aditya-Prakash14/opensecuritybot/commit/6f9ddf2652829138861075c1d8e86848ce76596a))
+
+
+### Documentation
+
+* add roadmap and standardize community docs ([#13](https://github.com/Aditya-Prakash14/opensecuritybot/issues/13)) ([fecef29](https://github.com/Aditya-Prakash14/opensecuritybot/commit/fecef29f14bebee55d610071b4d62a6bee8d0903))
+* link the live documentation site ([9113a6c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/9113a6c0354333d56b73527a1e55cb75cc24681e))
+* note that release events run the workflow from the tagged commit ([270dc4c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/270dc4cddabe485b6fce5526cf25a9a1b546f020))
+
 ## [Unreleased]
 
 ### Breaking
