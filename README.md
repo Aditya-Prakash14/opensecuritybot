@@ -463,3 +463,20 @@ npm run lint            # Biome: formatting + lint (also enforced in CI)
   every step and caps captured output at 10 MB. On timeout it kills the direct child; a
   grandchild holding the pipe can delay completion (see the `shortcut:` note in
   `src/runner.ts`). Skill files are code — review them like code.
+
+## Roadmap
+
+Planned work is tracked in [ROADMAP.md](ROADMAP.md): SARIF interop, CI policy gates, a
+GitHub Action and Docker image, then triage quality and evidence handling at scale. Ideas
+not on the roadmap are welcome as feature requests.
+
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers development setup, the
+checks a PR must pass and commit conventions. By participating you agree to the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately via
+[SECURITY.md](SECURITY.md) — never in a public issue.
+
+## License
+
+[MIT](LICENSE) © Aditya Prakash
