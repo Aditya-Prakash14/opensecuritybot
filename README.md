@@ -551,9 +551,10 @@ npm run lint            # Biome: formatting + lint (also enforced in CI)
   are fetched from NVD and written to disk. NVD is rate-limited: the first run waits ~6s
   per CVE (~0.7s with `VAPT_NVD_API_KEY`); at most 25 are fetched per run
   (`VAPT_NVD_MAX`, `0` disables; `VAPT_NVD_DELAY_MS` overrides the wait).
-- The synthesis prompt is one call; if its estimated size exceeds
-  `VAPT_REPORT_MAX_PROMPT_TOKENS` (default 120000) a warning is logged — raise it for
-  large-context models or split the engagement into batches.
+- The synthesis prompt is one call when it fits `VAPT_REPORT_MAX_PROMPT_TOKENS` (default
+  120000); above that, severity groups are summarized in their own calls and the report is
+  assembled from the summaries (map-reduce). Set it to `0` to disable chunking and keep the
+  old warn-only behavior.
 - `vapt scan` executes only reviewed skill argv with `shell: false`, re-checks scope before
   every step and caps captured output at 10 MB. On timeout it kills the direct child; a
   grandchild holding the pipe can delay completion (see the `shortcut:` note in

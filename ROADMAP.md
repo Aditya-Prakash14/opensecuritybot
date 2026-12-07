@@ -175,9 +175,9 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 3. Auto-chunked report synthesis
 
-- [ ] When the synthesis prompt exceeds `VAPT_REPORT_MAX_PROMPT_TOKENS`, map-reduce
+- [x] When the synthesis prompt exceeds `VAPT_REPORT_MAX_PROMPT_TOKENS`, map-reduce
       automatically (per-severity summaries → final assembly) instead of warning only
-- [ ] Tests: chunk planning, merge order, no content loss on small reports
+- [x] Tests: chunk planning, merge order, no content loss on small reports
 
 ### 4. Eval regression (nightly)
 
