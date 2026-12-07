@@ -42,6 +42,7 @@ export const SITE = {
 
 export const DOCS = [
   { slug: "getting-started", title: "Getting started", section: "Start", description: "Install, configure and run your first engagement." },
+  { slug: "windows", title: "Windows setup", section: "Start", description: "Paths, PowerShell, scanner tooling and Docker on Windows." },
   { slug: "scan-skills", title: "Scan skills", section: "Guides", description: "Run reviewed, scope-pinned scanner playbooks." },
   { slug: "code-audit", title: "Code audit", section: "Guides", description: "Audit source code with reviewed attack-class knowledge." },
   { slug: "verification", title: "Verification", section: "Guides", description: "How triage output is checked before you trust it." },
