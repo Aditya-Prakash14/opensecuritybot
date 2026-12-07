@@ -216,6 +216,28 @@ vapt audit ./src
 vapt audit . --knowledge attack-classes,ai-and-llm -o findings/
 ```
 
+## vapt evidence
+
+```sh
+vapt evidence add <files...> [-e <name>] [--store <dir>]
+vapt evidence list [-e <name>] [--store <dir>]
+vapt evidence verify [-e <name>] [--store <dir>]
+```
+
+| Command | Action |
+| --- | --- |
+| `add <files...>` | seal files into the vault (AES-256-GCM, owner-only files) |
+| `list` | print the manifest entries |
+| `verify` | check the manifest hash chain and re-open every entry |
+
+Each file is sealed with a random 32-byte key generated on first use for that engagement and stored owner-only (0600) next to the ciphertext. Entries are recorded in a hash-chained `manifest.jsonl` like the scan ledger: editing, removing or inserting a line breaks the chain, and any ciphertext change fails the GCM authentication tag. `verify` exits `1` on a broken chain or a failed entry. The default store is `<VAPT_CONFIG_DIR>/evidence` (override with `--store` or `VAPT_EVIDENCE_DIR`); the engagement defaults to the active workspace. Losing `key.bin` makes its ciphertext unrecoverable — back the key up with the vault.
+
+```sh
+vapt evidence add report/nmap.xml evidence/ -e acme
+vapt evidence list -e acme
+vapt evidence verify -e acme
+```
+
 ## vapt workspace
 
 ```sh
