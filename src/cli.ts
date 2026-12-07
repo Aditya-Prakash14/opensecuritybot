@@ -7,6 +7,7 @@ import { auditRepo, loadKnowledgePacks } from "./audit.js";
 import { COMPLETION_SHELLS, completionScript } from "./completions.js";
 import { findCveIds, isKnownExploited, loadCveCache, markKnownExploited, prefetchMissingCves } from "./cve-cache.js";
 import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown } from "./diff.js";
+import { addEvidence, loadEvidence, verifyEvidence } from "./evidence.js";
 import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
 import { llmIdentity } from "./llm.js";
@@ -491,6 +492,60 @@ program
       console.error(dim(`      borderline candidates are the point: vapt triage --json verifies each one`));
     },
   );
+
+const vaultOpts = (cmd: Command): Command =>
+  cmd
+    .option("-e, --engagement <name>", 'vault store (default: the active workspace, else "default")')
+    .option("--store <dir>", "vault directory (default: VAPT_EVIDENCE_DIR or <config dir>/evidence)");
+
+const evidence = program.command("evidence").description("encrypted evidence vault (AES-256-GCM, hash-chained manifest)");
+const engagementOf = (opts: { engagement?: string }): string => opts.engagement ?? getActiveWorkspace() ?? "default";
+
+vaultOpts(evidence.command("add <files...>"))
+  .description("seal files into the vault")
+  .action((files: string[], opts: { engagement?: string; store?: string }) => {
+    const engagement = engagementOf(opts);
+    const entries = addEvidence(engagement, files, opts.store);
+    for (const e of entries) console.error(green(`sealed ${e.id} — ${e.name} (${e.bytes} bytes)`));
+    console.error(dim(`vault "${engagement}": ${entries.length} file(s) sealed`));
+  });
+
+vaultOpts(evidence.command("list"))
+  .description("list vault entries")
+  .action((opts: { engagement?: string; store?: string }) => {
+    const engagement = engagementOf(opts);
+    const entries = loadEvidence(engagement, opts.store);
+    if (entries.length === 0) {
+      console.log(dim(`vault "${engagement}" is empty`));
+      return;
+    }
+    console.log(bold(`\nEvidence vault — ${engagement}`));
+    console.log(dim("─".repeat(50)));
+    for (const e of entries) console.log(` ${bold(e.id)}  ${e.name}  ${dim(`${e.bytes} bytes · ${e.addedAt}`)}`);
+    console.log(dim(`\nverify with \`vapt evidence verify -e ${engagement}\``));
+  });
+
+vaultOpts(evidence.command("verify"))
+  .description("check the manifest chain and re-open every entry")
+  .action((opts: { engagement?: string; store?: string }) => {
+    const engagement = engagementOf(opts);
+    const result = verifyEvidence(engagement, opts.store);
+    console.log(`${dim("chain")}  ${result.chain === "intact" ? green(result.chain) : yellow(result.chain)}`);
+    let failed = 0;
+    for (const e of result.entries) {
+      if (e.ok) {
+        console.log(` ${green("ok")}    ${bold(e.id)}  ${e.name}`);
+      } else {
+        failed++;
+        console.log(` ${red("FAIL")}  ${bold(e.id)}  ${e.name} — ${e.detail}`);
+      }
+    }
+    if (failed > 0 || result.chain.startsWith("broken")) {
+      process.exitCode = 1;
+    } else {
+      console.log(green(`verified ${result.entries.length} entr${result.entries.length === 1 ? "y" : "ies"}`));
+    }
+  });
 
 program
   .command("diff")

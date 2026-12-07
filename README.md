@@ -191,6 +191,7 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
 | `vapt audit <path> [-t <target>] [-k <packs>] [-o <dir>] [--ledger <path>] [--max-bytes <n>] [--chunk-bytes <n>] [-q]` | audit local source code against the reviewed attack classes and write candidate findings |
 | `vapt completions <bash\|zsh\|fish>` | print a shell completion script |
+| `vapt evidence add\|list\|verify [-e <name>] [--store <dir>]` | AES-256-GCM evidence vault with a hash-chained manifest |
 
 ## CI (GitHub Actions)
 

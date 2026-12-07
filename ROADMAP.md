@@ -199,11 +199,11 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 1. Evidence vault
 
-- [ ] `vapt evidence add <file...>` — AES-256-GCM encrypted store under the config dir,
+- [x] `vapt evidence add <file...>` — AES-256-GCM encrypted store under the config dir,
       hash manifest chained like `scan-ledger.jsonl`
-- [ ] `vapt evidence list` / `verify` — integrity check, unwrap keys per engagement
+- [x] `vapt evidence list` / `verify` — integrity check, unwrap keys per engagement
 - [ ] Report references vault entry ids instead of implying evidence exists
-- [ ] Tests: round-trip, tamper detection, missing-key errors
+- [x] Tests: round-trip, tamper detection, missing-key errors
 
 ### 2. Burp / Nessus normalizers
 
