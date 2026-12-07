@@ -359,6 +359,50 @@ test("findings: parses Burp Suite XML exports", () => {
   assert.equal(res.findings[1]!.description, "HttpOnly helps against XSS.");
 });
 
+test("findings: parses Nessus XML exports", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-nessus-"));
+  const file = join(dir, "scan.nessus");
+  writeFileSync(
+    file,
+    `<?xml version="1.0" ?>
+<NessusClientData_v2>
+<Report name="acme-scan">
+<ReportHost name="203.0.113.7">
+  <HostProperties><tag name="host-ip">203.0.113.7</tag><tag name="host-fqdn">app.example.com</tag></HostProperties>
+  <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="11213" pluginName="HTTP banner disclosure" pluginFamily="Web Servers">
+    <description>Server discloses version.</description>
+    <solution>Disable server tokens.</solution>
+    <risk_factor>High</risk_factor>
+    <cve>CVE-2024-1234</cve>
+    <plugin_output>Server: nginx/1.18.0 &amp; outdated</plugin_output>
+  </ReportItem>
+  <ReportItem port="0" svc_name="general" protocol="tcp" severity="0" pluginID="19506" pluginName="Nessus Scan Information" pluginFamily="Settings">
+    <description>Scan metadata.</description>
+  </ReportItem>
+</ReportHost>
+<ReportHost name="10.0.0.5">
+  <ReportItem port="22" svc_name="ssh" protocol="tcp" severity="1" pluginID="10881" pluginName="SSH weak MAC algorithms">
+    <description>Weak MACs enabled.</description>
+  </ReportItem>
+</ReportHost>
+</Report>
+</NessusClientData_v2>`,
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 3);
+  assert.equal(res.findings[0]!.target, "app.example.com:443", "fqdn wins over the IP and the port is kept");
+  assert.equal(res.findings[0]!.title, "HTTP banner disclosure");
+  assert.equal(res.findings[0]!.severity, "high");
+  assert.equal(res.findings[0]!.tool, "nessus");
+  assert.deepEqual(res.findings[0]!.cve, ["CVE-2024-1234"]);
+  assert.match(String(res.findings[0]!.description), /Solution: Disable server tokens\./);
+  assert.match(String((res.findings[0]!.raw as Record<string, unknown>).plugin_output), /nginx\/1\.18\.0 & outdated/);
+  assert.equal(res.findings[1]!.target, "app.example.com", "port 0 findings stay host-level");
+  assert.equal(res.findings[1]!.severity, "info");
+  assert.equal(res.findings[2]!.target, "10.0.0.5:22");
+  assert.equal(res.findings[2]!.severity, "low");
+});
+
 test("findings: oversized evidence is capped and not duplicated at the top level", () => {
   const dir = mkdtempSync(join(tmpdir(), "vapt-cap-"));
   const file = join(dir, "findings.json");
