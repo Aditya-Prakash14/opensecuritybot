@@ -103,50 +103,50 @@ spike itself.
 
 ### 1. SARIF 2.1.0 export
 
-- [ ] `src/sarif.ts` — `toSarif(findings, results, provenance)`:
-  - [ ] `runs[].tool.driver` with name/version/`informationUri`
-  - [ ] `rules[]` from finding templates/ids; `results[]` with severity mapping
+- [x] `src/sarif.ts` — `toSarif(findings, results, provenance)`:
+  - [x] `runs[].tool.driver` with name/version/`informationUri`
+  - [x] `rules[]` from finding templates/ids; `results[]` with severity mapping
         (critical/high → `error`, medium → `warning`, low/info → `note`)
-  - [ ] `properties`: triage verdict, confidence, adjustedSeverity, OWASP category
-  - [ ] `partialFingerprints` (stable hash of finding signature) so code scanning dedupes
-  - [ ] Network findings: target URL in `logicalLocations` / `properties` (URLs are not
-        files; keep a documented convention)
-- [ ] CLI: `vapt triage --sarif` and `vapt report --sarif` (stdout only, like `--json`)
-- [ ] Tests: structural SARIF assertions (zero-dep walk), severity mapping, fingerprint stability
-- [ ] Docs: `cli-reference` + `reports` pages
+  - [x] `properties`: triage verdict, confidence, adjustedSeverity, OWASP category
+  - [x] `partialFingerprints` (stable hash of finding signature) so code scanning dedupes
+  - [x] Network findings: repo-relative anchor path in `physicalLocation` (code scanning
+        rejects foreign URI schemes), full URL in `logicalLocations` / `properties`
+- [x] CLI: `vapt triage --sarif` and `vapt report --sarif` (stdout only, like `--json`)
+- [x] Tests: structural SARIF assertions (zero-dep walk), severity mapping, fingerprint stability
+- [x] Docs: `cli-reference` + `reports` pages
 
 ### 2. SARIF import
 
-- [ ] `src/findings.ts` — detect `{ version, runs: [{ tool, results }] }` and map:
+- [x] `src/findings.ts` — detect `{ version, runs: [{ tool, results }] }` and map:
       ruleId → id, message.text → title, level → severity,
       `physicalLocation.artifactLocation.uri` → path target (scope-guard already handles
       Windows paths), `logicalLocations` → URL targets
-- [ ] Use `partialFingerprints` for stable dedup ids
-- [ ] Fixtures + e2e test: minimal Semgrep, CodeQL and Trivy SARIF through
-      loadFindings → scope filter → stubbed triage
-- [ ] Docs: supported input formats table in README
+- [x] Use `partialFingerprints` for stable dedup ids
+- [x] Fixtures + e2e test: minimal Semgrep, CodeQL and Trivy SARIF through
+      loadFindings → scope filter → `vapt diff`
+- [x] Docs: supported input formats table in README
 
 ### 3. Policy gate (CI exit codes)
 
-- [ ] Flags on `triage` / `report` / `diff`: `--fail-on <severity>`,
+- [x] Flags on `triage` / `report` / `diff`: `--fail-on <severity>`,
       `--fail-on-new <severity>` (diff), `--fail-on-unverified`
-- [ ] Exit contract: `0` ok, `1` processing failure (today's behavior), `2` policy violation
-- [ ] Tests: each flag, combinations, `-q` quiet mode, no-findings edge
-- [ ] Docs: "Output contract" section in README + cli-reference
+- [x] Exit contract: `0` ok, `1` processing failure (today's behavior), `2` policy violation
+- [x] Tests: each flag, combinations, `-q` quiet mode, no-findings edge
+- [x] Docs: "Output contract" section in README + cli-reference
 
 ### 4. GitHub Action
 
-- [ ] `action.yml` (composite): inputs `findings`, `scope`, `fail-on`, `sarif`, `args`;
+- [x] `action.yml` (composite): inputs `findings`, `scope`, `fail-on`, `sarif`, `args`;
       steps: setup-node → `npx opensecuritybot triage` → `codeql-action/upload-sarif`
       (only when findings are present)
-- [ ] Dogfood workflow in this repo: run on PR label / manual dispatch against a synthetic
+- [x] Dogfood workflow in this repo: run on PR label / manual dispatch against a synthetic
       `examples/` engagement
-- [ ] Docs: a "CI" page with a copy-paste workflow
+- [x] Docs: a "CI" page with a copy-paste workflow
 
 ### 5. Docker image
 
-- [ ] Multi-stage `Dockerfile` (node:22-alpine, non-root, OCI labels)
-- [ ] `publish.yml`: build + push `ghcr.io/aditya-prakash14/opensecuritybot` with
+- [x] Multi-stage `Dockerfile` (node:22-alpine, non-root, OCI labels)
+- [x] `publish.yml`: build + push `ghcr.io/aditya-prakash14/opensecuritybot` with
       `vX.Y.Z` + `latest` tags, provenance attestation
 - [ ] README quickstart: `docker run --rm ghcr.io/... vapt skills`
 
@@ -181,10 +181,10 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 4. Eval regression (nightly)
 
-- [ ] `.github/workflows/eval.yml` — schedule + manual dispatch, `VAPT_LLM_*` secrets
+- [x] `.github/workflows/eval.yml` — schedule + manual dispatch, `VAPT_LLM_*` secrets
 - [ ] Expand `examples/eval/labeled.json` 5 → ~50 items (synthetic + public patterns)
-- [ ] Thresholds (verdict ≥ 85%, severity ±1 ≥ 90%) fail the job; scores in the job summary
-- [ ] History artifact so drift is visible release-over-release
+- [x] Thresholds (verdict ≥ 85%, severity ±1 ≥ 90%) fail the job; scores in the job summary
+- [x] History artifact so drift is visible release-over-release
 
 ### 5. Throughput controls
 
@@ -199,11 +199,11 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 1. Evidence vault
 
-- [ ] `vapt evidence add <file...>` — AES-256-GCM encrypted store under the config dir,
+- [x] `vapt evidence add <file...>` — AES-256-GCM encrypted store under the config dir,
       hash manifest chained like `scan-ledger.jsonl`
-- [ ] `vapt evidence list` / `verify` — integrity check, unwrap keys per engagement
+- [x] `vapt evidence list` / `verify` — integrity check, unwrap keys per engagement
 - [ ] Report references vault entry ids instead of implying evidence exists
-- [ ] Tests: round-trip, tamper detection, missing-key errors
+- [x] Tests: round-trip, tamper detection, missing-key errors
 
 ### 2. Burp / Nessus normalizers
 
@@ -212,9 +212,9 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 3. Report branding
 
-- [ ] Per-engagement template config (client name, classification banner, logo path)
+- [x] Per-engagement template config (client name, classification banner, logo path)
       feeding `renderReportHtml` and the markdown header
-- [ ] Template validation + tests; sample under `examples/`
+- [x] Template validation + tests; sample under `examples/`
 
 ### 4. Reviewed plugin loading
 

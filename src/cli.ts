@@ -4,19 +4,34 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Command } from "commander";
 import { auditRepo, loadKnowledgePacks } from "./audit.js";
+import { COMPLETION_SHELLS, completionScript } from "./completions.js";
 import { findCveIds, isKnownExploited, loadCveCache, markKnownExploited, prefetchMissingCves } from "./cve-cache.js";
 import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown } from "./diff.js";
+import { addEvidence, loadEvidence, verifyEvidence } from "./evidence.js";
 import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
-import { buildReport, renderReportHtml, saveReport, saveReportHtml, TRIAGE_CONCURRENCY, triageMemo } from "./report.js";
+import { llmIdentity } from "./llm.js";
+import { EXIT_POLICY, failOnViolations, unverifiedViolations } from "./policy.js";
+import {
+  applyBranding,
+  buildReport,
+  loadBranding,
+  PROMPT_SHA,
+  renderReportHtml,
+  saveReport,
+  saveReportHtml,
+  triageConcurrency,
+  triageMemo,
+} from "./report.js";
 import { runSkill } from "./runner.js";
+import { toSarif } from "./sarif.js";
 import { assertScanWindow, filterInScope, isInScope, loadScope, scopeEntries } from "./scope-guard.js";
 import { startSession } from "./session.js";
 import { ensureConfigured, runSetup } from "./setup.js";
 import { getSkill, loadSkills, skillApplies } from "./skills.js";
 import { sortBySeverity, type TriageCtx, triageFindingMarkdownStream } from "./triage.js";
 import type { CveEntry, Finding, Scope, TriageResult } from "./types.js";
-import { bold, coral, cyan, dim, findingHeader, green, red, spinner, streamMarkdown, truncate, yellow } from "./ui.js";
+import { bold, coral, cyan, dim, findingHeader, formatTriageResult, green, red, spinner, streamMarkdown, truncate, yellow } from "./ui.js";
 import { VERSION } from "./version.js";
 import { createWorkspace, getActiveWorkspace, listWorkspaces, resolveWorkspacePath, setActiveWorkspace } from "./workspace.js";
 
@@ -61,6 +76,13 @@ async function prepare(findingPath: string | string[], scopePath: string, cacheD
   await markKnownExploited(cveIds, cache, resolvedCache, log);
 
   return { scope, findings: sortBySeverity(inScope), cache };
+}
+
+/** Policy violations print even under `-q` (the exit code must never be a silent surprise). A processing failure wins over a policy failure. */
+function applyPolicy(label: string, violations: string[]): void {
+  if (violations.length === 0) return;
+  console.error(red(`policy: ${label}: ${violations.join(", ")}`));
+  if (process.exitCode !== 1) process.exitCode = EXIT_POLICY;
 }
 
 const program = new Command();
@@ -138,62 +160,103 @@ program
   .option("-o, --out <dir>", "directory holding triage-cache.json (shared with `report`)", "./report")
   .option("--id <findingId>", "triage only one finding by id")
   .option("--json", "emit structured JSON instead of markdown")
+  .option("--sarif", "emit SARIF 2.1.0 instead of markdown (GitHub code scanning, CI)")
+  .option("--fail-on <severity>", "exit 2 when any finding is at/above this severity (triage-adjusted); emits structured triage")
+  .option("--fail-on-unverified", "exit 2 when triage flags a finding for manual review; emits structured triage")
   .option("-q, --quiet", "suppress progress messages on stderr")
-  .action(async (opts: { findings: string; scope: string; cache: string; out: string; id?: string; json?: boolean; quiet?: boolean }) => {
-    await ensureConfigured();
-    const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
-    const queue = opts.id ? findings.filter((f) => f.id === opts.id) : findings;
-    if (queue.length === 0) throw new Error(`finding ${opts.id} not found among in-scope findings`);
-    if (!opts.quiet) {
-      console.error(
-        dim(`plan: ${queue.length} finding(s), severity-desc: ${queue.map((f) => `${f.id}(${f.severity ?? "?"})`).join(", ")}`),
-      );
-    }
-    const ctx: TriageCtx = { scope, cache };
-    const results: TriageResult[] = [];
-    let failed = 0;
-    if (opts.json) {
-      // Concurrent like report(); results keep severity order and failures are reported individually.
-      const out: (TriageResult | null)[] = new Array(queue.length).fill(null);
-      const memo = triageMemo(join(opts.out, "triage-cache.json"));
-      let next = 0;
-      const worker = async () => {
-        while (next < queue.length) {
-          const i = next++;
-          const f = queue[i]!;
+  .action(
+    async (opts: {
+      findings: string;
+      scope: string;
+      cache: string;
+      out: string;
+      id?: string;
+      json?: boolean;
+      sarif?: boolean;
+      failOn?: string;
+      failOnUnverified?: boolean;
+      quiet?: boolean;
+    }) => {
+      await ensureConfigured();
+      if (opts.json && opts.sarif) throw new Error("choose one of --json or --sarif");
+      const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
+      const queue = opts.id ? findings.filter((f) => f.id === opts.id) : findings;
+      if (queue.length === 0) throw new Error(`finding ${opts.id} not found among in-scope findings`);
+      if (!opts.quiet) {
+        console.error(
+          dim(`plan: ${queue.length} finding(s), severity-desc: ${queue.map((f) => `${f.id}(${f.severity ?? "?"})`).join(", ")}`),
+        );
+      }
+      const ctx: TriageCtx = { scope, cache };
+      const results: TriageResult[] = [];
+      let failed = 0;
+      const policyRequested = opts.failOn !== undefined || opts.failOnUnverified === true;
+      if (opts.json || opts.sarif || policyRequested) {
+        // Concurrent like report(); results keep severity order and failures are reported individually.
+        const out: (TriageResult | null)[] = new Array(queue.length).fill(null);
+        const failedIds: string[] = [];
+        const memo = triageMemo(join(opts.out, "triage-cache.json"));
+        let next = 0;
+        const worker = async () => {
+          while (next < queue.length) {
+            const i = next++;
+            const f = queue[i]!;
+            try {
+              out[i] = await memo.triage(f, ctx);
+              if (!opts.quiet) console.error(dim(`triaged ${f.id} (${f.severity ?? "?"})`));
+            } catch (e) {
+              failed++;
+              failedIds.push(f.id);
+              console.error(red(`fail: ${f.id}: ${(e as Error).message}`));
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(triageConcurrency(), queue.length) }, worker));
+        memo.save(opts.quiet ? undefined : (m) => console.error(dim(m)));
+        results.push(...out.filter((r): r is TriageResult => r !== null));
+        if (opts.sarif) {
+          const { model, endpoint } = llmIdentity();
+          const sarif = toSarif(
+            queue,
+            results,
+            {
+              tool: `opensecuritybot ${VERSION}`,
+              model,
+              endpoint,
+              promptSha256: PROMPT_SHA,
+              generatedAt: new Date().toISOString(),
+            },
+            { failures: failedIds },
+          );
+          process.stdout.write(`${JSON.stringify(sarif, null, 2)}\n`);
+        } else if (opts.json) {
+          process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
+        } else {
+          for (const r of results) process.stdout.write(`${formatTriageResult(r)}\n`);
+        }
+      } else {
+        for (const [i, f] of queue.entries()) {
+          process.stdout.write(findingHeader(f, { index: i + 1, total: queue.length, kev: isKnownExploited(f, cache) }));
+          const sp = !opts.quiet ? spinner(`Triaging ${f.id}`) : { stop: () => {} };
           try {
-            out[i] = await memo.triage(f, ctx);
-            if (!opts.quiet) console.error(dim(`triaged ${f.id} (${f.severity ?? "?"})`));
+            await streamMarkdown(triageFindingMarkdownStream(f, ctx), { onFirstChunk: () => sp.stop() });
           } catch (e) {
             failed++;
             console.error(red(`fail: ${f.id}: ${(e as Error).message}`));
+          } finally {
+            sp.stop();
           }
+          process.stdout.write("\n");
         }
-      };
-      await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, queue.length) }, worker));
-      memo.save(opts.quiet ? undefined : (m) => console.error(dim(m)));
-      results.push(...out.filter((r): r is TriageResult => r !== null));
-      process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
-    } else {
-      for (const [i, f] of queue.entries()) {
-        process.stdout.write(findingHeader(f, { index: i + 1, total: queue.length, kev: isKnownExploited(f, cache) }));
-        const sp = !opts.quiet ? spinner(`Triaging ${f.id}`) : { stop: () => {} };
-        try {
-          await streamMarkdown(triageFindingMarkdownStream(f, ctx), { onFirstChunk: () => sp.stop() });
-        } catch (e) {
-          failed++;
-          console.error(red(`fail: ${f.id}: ${(e as Error).message}`));
-        } finally {
-          sp.stop();
-        }
-        process.stdout.write("\n");
       }
-    }
-    if (failed > 0) {
-      console.error(red(`${failed}/${queue.length} finding(s) failed`));
-      process.exitCode = 1;
-    }
-  });
+      if (failed > 0) {
+        console.error(red(`${failed}/${queue.length} finding(s) failed`));
+        process.exitCode = 1;
+      }
+      if (opts.failOn !== undefined) applyPolicy(`fail-on ${opts.failOn}`, failOnViolations(queue, results, opts.failOn));
+      if (opts.failOnUnverified) applyPolicy("fail-on-unverified", unverifiedViolations(results));
+    },
+  );
 
 program
   .command("report")
@@ -204,11 +267,29 @@ program
   .option("-o, --out <dir>", "report output directory", "./report")
   .option("--html", "save standalone HTML report in addition to markdown")
   .option("--json", "emit structured JSON payload to stdout instead of markdown")
+  .option("--sarif", "emit SARIF 2.1.0 to stdout instead of markdown (files are still saved)")
+  .option("--fail-on <severity>", "exit 2 when any finding is at/above this severity (triage-adjusted)")
+  .option("--fail-on-unverified", "exit 2 when triage flags a finding for manual review")
+  .option("--brand <path>", "branding JSON (client, classification, logo) for the report header")
   .option("-q, --quiet", "suppress progress messages on stderr")
   .action(
-    async (opts: { findings: string; scope: string; cache: string; out: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
+    async (opts: {
+      findings: string;
+      scope: string;
+      cache: string;
+      out: string;
+      html?: boolean;
+      json?: boolean;
+      sarif?: boolean;
+      failOn?: string;
+      failOnUnverified?: boolean;
+      brand?: string;
+      quiet?: boolean;
+    }) => {
       await ensureConfigured();
+      if (opts.json && opts.sarif) throw new Error("choose one of --json or --sarif");
       const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
+      const branding = opts.brand ? loadBranding(resolveWorkspacePath(opts.brand)) : undefined;
       mkdirSync(opts.out, { recursive: true }); // fail fast: a bad --out path must not cost N+1 LLM calls
       if (!opts.quiet) console.error(dim(`plan: report over ${findings.length} in-scope finding(s) — per-finding triage, then synthesis`));
       const ledgerPath = join(opts.out, "scan-ledger.jsonl");
@@ -223,18 +304,29 @@ program
         opts.quiet ? undefined : (msg) => console.error(dim(msg)),
         summarizeLedger(ledger, chain),
       );
+      const reportMarkdown = branding ? applyBranding(outcome.markdown, branding) : outcome.markdown;
       if (opts.json) {
-        process.stdout.write(`${JSON.stringify({ scope, findingsCount: findings.length, ...outcome }, null, 2)}\n`);
+        process.stdout.write(
+          `${JSON.stringify({ scope, findingsCount: findings.length, ...outcome, markdown: reportMarkdown }, null, 2)}\n`,
+        );
+      } else if (opts.sarif) {
+        process.stdout.write(
+          `${JSON.stringify(toSarif(findings, outcome.triages, outcome.provenance, { failures: outcome.failures }), null, 2)}\n`,
+        );
       } else {
-        process.stdout.write(`${outcome.markdown}\n`); // print before saving: a save failure must not discard the report
+        process.stdout.write(`${reportMarkdown}\n`); // print before saving: a save failure must not discard the report
       }
       let saveFailed = false;
       try {
-        const file = saveReport(outcome.markdown, opts.out);
+        const file = saveReport(reportMarkdown, opts.out);
         if (!opts.quiet) console.error(green(`saved: ${file}`));
         if (opts.html) {
-          const title = scope.engagement ? `${scope.engagement} — VAPT Report` : "VAPT Assessment Report";
-          const html = renderReportHtml(outcome.markdown, title);
+          const title = branding?.client
+            ? `${branding.client} — VAPT Report`
+            : scope.engagement
+              ? `${scope.engagement} — VAPT Report`
+              : "VAPT Assessment Report";
+          const html = renderReportHtml(reportMarkdown, title, branding);
           const htmlFile = saveReportHtml(html, opts.out);
           if (!opts.quiet) console.error(green(`saved: ${htmlFile}`));
         }
@@ -247,6 +339,8 @@ program
         process.exitCode = 1;
       }
       if (saveFailed) process.exitCode = 1;
+      if (opts.failOn !== undefined) applyPolicy(`fail-on ${opts.failOn}`, failOnViolations(findings, outcome.triages, opts.failOn));
+      if (opts.failOnUnverified) applyPolicy("fail-on-unverified", unverifiedViolations(outcome.triages));
     },
   );
 
@@ -279,6 +373,16 @@ program
       console.log(dim("\nrun: vapt audit <path> [--knowledge <name,...|all>]"));
     }
     console.log("");
+  });
+
+program
+  .command("completions")
+  .description("print a shell completion script (bash, zsh, fish)")
+  .argument("<shell>", `one of: ${COMPLETION_SHELLS.join(", ")}`)
+  .action((shell: string) => {
+    const script = completionScript(shell);
+    if (!script) throw new Error(`unknown shell "${shell}" — expected one of: ${COMPLETION_SHELLS.join(", ")}`);
+    process.stdout.write(script);
   });
 
 program
@@ -409,6 +513,60 @@ program
     },
   );
 
+const vaultOpts = (cmd: Command): Command =>
+  cmd
+    .option("-e, --engagement <name>", 'vault store (default: the active workspace, else "default")')
+    .option("--store <dir>", "vault directory (default: VAPT_EVIDENCE_DIR or <config dir>/evidence)");
+
+const evidence = program.command("evidence").description("encrypted evidence vault (AES-256-GCM, hash-chained manifest)");
+const engagementOf = (opts: { engagement?: string }): string => opts.engagement ?? getActiveWorkspace() ?? "default";
+
+vaultOpts(evidence.command("add <files...>"))
+  .description("seal files into the vault")
+  .action((files: string[], opts: { engagement?: string; store?: string }) => {
+    const engagement = engagementOf(opts);
+    const entries = addEvidence(engagement, files, opts.store);
+    for (const e of entries) console.error(green(`sealed ${e.id} — ${e.name} (${e.bytes} bytes)`));
+    console.error(dim(`vault "${engagement}": ${entries.length} file(s) sealed`));
+  });
+
+vaultOpts(evidence.command("list"))
+  .description("list vault entries")
+  .action((opts: { engagement?: string; store?: string }) => {
+    const engagement = engagementOf(opts);
+    const entries = loadEvidence(engagement, opts.store);
+    if (entries.length === 0) {
+      console.log(dim(`vault "${engagement}" is empty`));
+      return;
+    }
+    console.log(bold(`\nEvidence vault — ${engagement}`));
+    console.log(dim("─".repeat(50)));
+    for (const e of entries) console.log(` ${bold(e.id)}  ${e.name}  ${dim(`${e.bytes} bytes · ${e.addedAt}`)}`);
+    console.log(dim(`\nverify with \`vapt evidence verify -e ${engagement}\``));
+  });
+
+vaultOpts(evidence.command("verify"))
+  .description("check the manifest chain and re-open every entry")
+  .action((opts: { engagement?: string; store?: string }) => {
+    const engagement = engagementOf(opts);
+    const result = verifyEvidence(engagement, opts.store);
+    console.log(`${dim("chain")}  ${result.chain === "intact" ? green(result.chain) : yellow(result.chain)}`);
+    let failed = 0;
+    for (const e of result.entries) {
+      if (e.ok) {
+        console.log(` ${green("ok")}    ${bold(e.id)}  ${e.name}`);
+      } else {
+        failed++;
+        console.log(` ${red("FAIL")}  ${bold(e.id)}  ${e.name} — ${e.detail}`);
+      }
+    }
+    if (failed > 0 || result.chain.startsWith("broken")) {
+      process.exitCode = 1;
+    } else {
+      console.log(green(`verified ${result.entries.length} entr${result.entries.length === 1 ? "y" : "ies"}`));
+    }
+  });
+
 program
   .command("diff")
   .description("compare baseline and current scan findings (remediation delta verification)")
@@ -418,9 +576,21 @@ program
   .option("-o, --out <path>", "save remediation delta report to file (Markdown or HTML)")
   .option("--html", "format report as standalone HTML")
   .option("--json", "emit structured diff JSON to stdout")
+  .option("--fail-on <severity>", "exit 2 when any current finding is at/above this severity")
+  .option("--fail-on-new <severity>", "exit 2 when a newly introduced finding is at/above this severity")
   .option("-q, --quiet", "suppress progress messages and console summary")
   .action(
-    async (opts: { baseline: string; current: string; scope?: string; out?: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
+    async (opts: {
+      baseline: string;
+      current: string;
+      scope?: string;
+      out?: string;
+      html?: boolean;
+      json?: boolean;
+      failOn?: string;
+      failOnNew?: string;
+      quiet?: boolean;
+    }) => {
       opts.baseline = resolveWorkspacePath(opts.baseline);
       opts.current = resolveWorkspacePath(opts.current);
       let baselineFindings = loadFindings(opts.baseline).findings;
@@ -435,6 +605,8 @@ program
       }
 
       const diff = compareFindings(baselineFindings, currentFindings);
+      if (opts.failOn !== undefined) applyPolicy(`fail-on ${opts.failOn}`, failOnViolations(currentFindings, [], opts.failOn));
+      if (opts.failOnNew !== undefined) applyPolicy(`fail-on-new ${opts.failOnNew}`, failOnViolations(diff.new, [], opts.failOnNew));
 
       if (opts.json) {
         process.stdout.write(`${JSON.stringify(diff, null, 2)}\n`);

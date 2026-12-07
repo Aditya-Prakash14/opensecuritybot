@@ -22,6 +22,12 @@ export function url(p = "/") {
   return `${base}${path}`;
 }
 
+/** Absolute canonical URL for a site path: SITE_ORIGIN when set, the deployed site otherwise. */
+export function canonical(p = "/") {
+  const origin = (ORIGIN || "https://opensecuritybot.vercel.app").replace(/\/+$/, "");
+  return `${origin}${url(p)}`;
+}
+
 export const SITE = {
   name: "opensecuritybot",
   command: "vapt",
@@ -36,10 +42,24 @@ export const SITE = {
 
 export const DOCS = [
   { slug: "getting-started", title: "Getting started", section: "Start", description: "Install, configure and run your first engagement." },
+  { slug: "windows", title: "Windows setup", section: "Start", description: "Paths, PowerShell, scanner tooling and Docker on Windows." },
   { slug: "scan-skills", title: "Scan skills", section: "Guides", description: "Run reviewed, scope-pinned scanner playbooks." },
   { slug: "code-audit", title: "Code audit", section: "Guides", description: "Audit source code with reviewed attack-class knowledge." },
   { slug: "verification", title: "Verification", section: "Guides", description: "How triage output is checked before you trust it." },
   { slug: "reports", title: "Reports", section: "Guides", description: "From findings to a client-ready VAPT report." },
+  { slug: "ci", title: "CI (GitHub Actions)", section: "Guides", description: "Triage, gate and upload SARIF in GitHub Actions." },
+  {
+    slug: "sarif-to-vapt-report",
+    title: "From a SARIF log",
+    section: "Guides",
+    description: "Turn any SARIF 2.1.0 log into scope-filtered triage and a report.",
+  },
+  {
+    slug: "ollama-local-model-setup",
+    title: "Local models (Ollama)",
+    section: "Guides",
+    description: "Run triage fully offline with an OpenAI-compatible local model.",
+  },
   { slug: "cli-reference", title: "CLI reference", section: "Reference", description: "Every command, flag and environment variable." },
   {
     slug: "agent-integration",
@@ -224,6 +244,30 @@ export function layout({ title = "", description = "", path = "/", body = "", to
   const metaDescription = description || SITE.description;
   const content = home ? unwrapMain(body) : docsShell({ title: title || SITE.name, body, toc, prev, next, activeKey: key });
 
+  // Structured data: the tool on the landing page, the article on docs pages.
+  const structuredData = home
+    ? {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: SITE.name,
+        description: SITE.description,
+        url: canonical("/"),
+        applicationCategory: "SecurityApplication",
+        operatingSystem: "macOS, Linux, Windows",
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        codeRepository: SITE.repoUrl,
+        license: SITE.license,
+      }
+    : {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        headline: title || SITE.name,
+        description: metaDescription,
+        url: canonical(path),
+        isPartOf: { "@type": "WebSite", name: SITE.name, url: canonical("/") },
+      };
+  const jsonLd = JSON.stringify(structuredData).replace(/</g, "\\u003c");
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -235,12 +279,13 @@ export function layout({ title = "", description = "", path = "/", body = "", to
   <meta property="og:type" content="website" />
   <meta property="og:title" content="${esc(heading)}" />
   <meta property="og:description" content="${esc(metaDescription)}" />
-  <meta property="og:image" content="${ORIGIN}${url("/og.svg")}" />
+  <meta property="og:image" content="${canonical("/og.svg")}" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="${url("/favicon.svg")}" type="image/svg+xml" />
   <link rel="stylesheet" href="${url("/assets/theme.css")}" />
   <script defer src="${url("/assets/app.js")}"></script>
   <title>${esc(heading)}</title>
+  <script type="application/ld+json">${jsonLd}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>

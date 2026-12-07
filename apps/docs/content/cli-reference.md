@@ -70,7 +70,7 @@ vapt init -d engagements/acme
 ## vapt triage
 
 ```sh
-vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json] [-q]
+vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json|--sarif] [--fail-on <severity>] [--fail-on-unverified] [-q]
 ```
 
 | Option | Default | Description |
@@ -79,21 +79,27 @@ vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--js
 | `-s, --scope <path>` | `./scope.json` | confirmed scope file |
 | `-c, --cache <dir>` | `./cve-cache` | NVD cve-cache directory |
 | `--id <findingId>` | — | triage only this finding (must be in scope) |
-| `--json` | off | emit a structured JSON array instead of markdown; up to 4 calls in flight |
+| `--json` | off | emit a structured JSON array instead of markdown; concurrency follows `VAPT_CONCURRENCY` |
+| `--sarif` | off | emit one SARIF 2.1.0 log instead of markdown (mutually exclusive with `--json`) |
+| `--fail-on <severity>` | off | exit `2` when any finding is at or above this severity, using the triage-adjusted severity |
+| `--fail-on-unverified` | off | exit `2` when triage flags any finding for manual review (unverified CVE, score conflict, bad OWASP id) |
 | `-q, --quiet` | off | suppress progress messages on stderr |
 
-Markdown mode streams one triage per finding, severity-descending. `--json` runs concurrently but the array keeps severity order; failed findings are omitted from the array, reported on stderr, and set exit code `1`.
+Markdown mode streams one triage per finding, severity-descending. `--json` and `--sarif` run concurrently but keep severity order; failed findings are omitted, reported on stderr, and set exit code `1`. SARIF results carry `partialFingerprints` so code scanning dedupes re-uploads, a rule per template/tool, and triage verdict/confidence/adjusted severity/OWASP/manual-review as result properties. Network targets anchor on a repo-relative path derived from the target (code scanning rejects foreign URI schemes but requires one location per result) and keep the full URL in `logicalLocations`; source findings with `raw.file`/`raw.line` use `physicalLocation` with a region.
+
+`--fail-on` and `--fail-on-unverified` need structured triage, so they run the concurrent JSON path and print the boxed triage cards (the same cards as the interactive session) unless `--json` or `--sarif` is also set. A violation prints `policy: …` on stderr and sets exit code `2`; a processing failure (exit `1`) wins over a policy violation. `-q` never hides the policy line.
 
 ```sh
 vapt triage -f findings.json -s scope.json
 vapt triage -f findings.json --json | jq '.[] | select(.triage.adjustedSeverity == "high")'
+vapt triage -f findings.json --sarif > vapt.sarif
 vapt triage -f findings.json --id F-2
 ```
 
 ## vapt report
 
 ```sh
-vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json] [-q]
+vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json|--sarif] [--fail-on <severity>] [--fail-on-unverified] [--brand <path>] [-q]
 ```
 
 | Option | Default | Description |
@@ -104,29 +110,36 @@ vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json]
 | `-o, --out <dir>` | `./report` | report output directory |
 | `--html` | off | also save a standalone HTML report |
 | `--json` | off | emit the JSON payload (`scope`, `findingsCount`, `markdown`, `failures`) instead of markdown |
+| `--sarif` | off | emit SARIF 2.1.0 instead of markdown (mutually exclusive with `--json`); files are still saved |
+| `--fail-on <severity>` | off | exit `2` when any finding is at or above this severity, using the triage-adjusted severity |
+| `--fail-on-unverified` | off | exit `2` when triage flags any finding for manual review |
+| `--brand <path>` | — | branding JSON (`client`, `classification`, `logo`) for the report header |
 | `-q, --quiet` | off | suppress progress messages on stderr |
 
-Triages every finding (up to 4 in flight), then one synthesis call writes sections 1–5. The Markdown is printed to stdout before saving; files are still saved when `--json` is used. Exit code is `1` if any finding failed triage or if saving failed.
+Triages every finding (up to 4 in flight), then one synthesis call writes sections 1–5. The Markdown is printed to stdout before saving; files are still saved when `--json` or `--sarif` is used. Exit code is `1` if any finding failed triage or if saving failed; a policy violation exits `2` only when processing succeeded. `-q` never hides the policy line. `--brand branding.json` prepends a classification banner and client line to the Markdown and adds a banner plus an embedded logo to the HTML report; unknown keys are rejected.
 
 ```sh
 vapt report -f findings.json -s scope.json -c cve-cache -o report/
 vapt report -f findings.json -s scope.json --html
+vapt report -f findings.json -s scope.json --sarif > vapt.sarif
 ```
 
 ## vapt diff
 
 ```sh
-vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [-q]
+vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [--fail-on <severity>] [--fail-on-new <severity>] [-q]
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `-b, --baseline <path>` | required | baseline findings file (JSON, JSONL or ZAP JSON) |
-| `-c, --current <path>` | required | current findings file after remediation (JSON, JSONL or ZAP JSON) |
+| `-b, --baseline <path>` | required | baseline findings file (JSON, JSONL, ZAP JSON or SARIF 2.1.0) |
+| `-c, --current <path>` | required | current findings file after remediation (JSON, JSONL, ZAP JSON or SARIF 2.1.0) |
 | `-s, --scope <path>` | — | confirmed scope file; filters out-of-scope findings, fail-closed |
 | `-o, --out <path>` | — | save the delta report to a file (Markdown or HTML) |
 | `--html` | off | format the report as standalone HTML |
 | `--json` | off | emit the structured diff JSON to stdout |
+| `--fail-on <severity>` | off | exit `2` when any current finding is at or above this severity |
+| `--fail-on-new <severity>` | off | exit `2` when a newly introduced finding is at or above this severity |
 | `-q, --quiet` | off | suppress the console summary |
 
 Note the flag collision: for `diff`, `-c` is `--current`; everywhere else `-c` is `--cache`. `diff` needs no LLM configuration.
@@ -204,6 +217,28 @@ vapt audit ./src
 vapt audit . --knowledge attack-classes,ai-and-llm -o findings/
 ```
 
+## vapt evidence
+
+```sh
+vapt evidence add <files...> [-e <name>] [--store <dir>]
+vapt evidence list [-e <name>] [--store <dir>]
+vapt evidence verify [-e <name>] [--store <dir>]
+```
+
+| Command | Action |
+| --- | --- |
+| `add <files...>` | seal files into the vault (AES-256-GCM, owner-only files) |
+| `list` | print the manifest entries |
+| `verify` | check the manifest hash chain and re-open every entry |
+
+Each file is sealed with a random 32-byte key generated on first use for that engagement and stored owner-only (0600) next to the ciphertext. Entries are recorded in a hash-chained `manifest.jsonl` like the scan ledger: editing, removing or inserting a line breaks the chain, and any ciphertext change fails the GCM authentication tag. `verify` exits `1` on a broken chain or a failed entry. The default store is `<VAPT_CONFIG_DIR>/evidence` (override with `--store` or `VAPT_EVIDENCE_DIR`); the engagement defaults to the active workspace. Losing `key.bin` makes its ciphertext unrecoverable — back the key up with the vault.
+
+```sh
+vapt evidence add report/nmap.xml evidence/ -e acme
+vapt evidence list -e acme
+vapt evidence verify -e acme
+```
+
 ## vapt workspace
 
 ```sh
@@ -228,6 +263,27 @@ vapt workspace use acme
 vapt workspace current
 ```
 
+## vapt completions
+
+```sh
+vapt completions <shell>
+```
+
+| Argument | Values |
+| --- | --- |
+| `<shell>` | `bash`, `zsh` or `fish` |
+
+Prints a completion script to stdout. Commands and flags complete everywhere; flags that take a path also complete files.
+
+```sh
+# bash
+vapt completions bash | sudo tee /etc/bash_completion.d/vapt >/dev/null   # or source it
+# zsh — the file must be named _vapt
+vapt completions zsh > "${fpath[1]}/_vapt"
+# fish
+vapt completions fish > ~/.config/fish/completions/vapt.fish
+```
+
 ## Environment variables
 
 Environment variables take precedence over the config file. A `.env` in the current working directory is loaded only when `VAPT_LOAD_DOTENV=1` is exported.
@@ -243,6 +299,7 @@ Environment variables take precedence over the config file. A `.env` in the curr
 | `VAPT_LLM_MAX_TOKENS` | `16000` | Anthropic native requests only; lower it for older Claude models that cap output at 4096 |
 | `VAPT_LLM_RETRY_DELAY_MS` | `2000` | fallback retry wait when the response gives no retry hint; capped at 60000 |
 | `VAPT_CONFIG_DIR` | `~/.config/vapt` | config directory, and parent of the workspaces root |
+| `VAPT_CONCURRENCY` | `4` | triage calls in flight per run; values outside 1–16 fall back/cap |
 | `VAPT_NVD_API_KEY` | — | sent to the NVD API; shortens prefetch waits |
 | `VAPT_NVD_MAX` | `25` | maximum CVEs prefetched per run; `0` disables |
 | `VAPT_NVD_DELAY_MS` | `6000`, or `700` with `VAPT_NVD_API_KEY` | wait between NVD requests |
@@ -256,6 +313,7 @@ Environment variables take precedence over the config file. A `.env` in the curr
 - **stdout** carries data: Markdown reports, triage JSON, listings, diff JSON, HTML when `--html` is the only output. `--json` is pipe-safe.
 - **stderr** carries chrome: progress, spinners, skips, warnings, `saved:` confirmations and errors.
 - Exit code `1` when: a triage fails (`triage`, `report`), a scan step fails, an audit run fails, a report save fails, or any unhandled error occurs. Partial results are still emitted in the failure cases.
+- Exit code `2` when a policy flag (`--fail-on`, `--fail-on-new`, `--fail-on-unverified`) matches. A processing failure still exits `1`: an incomplete run cannot make a trustworthy policy decision.
 - Exit code `0` in the normal case, including runs that legitimately produced no findings.
 - `vapt diff` prints its summary on stdout; `-q` without `-o` prints the Markdown body to stdout instead, and `--json` returns the diff object without writing `-o`.
 - `vapt --version` prints the version; `vapt --help` shows usage and examples.

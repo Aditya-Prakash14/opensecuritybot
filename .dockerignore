@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+dist
+report
+cve-cache
+findings.json
+scope.json
+test
+apps
+examples
+*.tgz
+*.log

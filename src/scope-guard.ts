@@ -113,7 +113,7 @@ export function hostOf(value: string): string {
 }
 
 /** Local source paths (e.g. `vapt audit`) are scoped as paths, never as hosts; Windows drive (`C:\`) and UNC (`\\server`) forms count too. */
-const isPathLike = (value: string): boolean => /^(~?\/|\.{1,2}\/|[A-Za-z]:[\\/]|\\\\)/.test(value.trim());
+export const isPathLike = (value: string): boolean => /^(~?\/|\.{1,2}\/|[A-Za-z]:[\\/]|\\\\)/.test(value.trim());
 
 /** Exclusions ("!entry") win over inclusions, for path entries as for host entries. */
 export function isInScope(target: string, entries: string[]): boolean {
