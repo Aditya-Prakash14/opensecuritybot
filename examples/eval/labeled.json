@@ -58,5 +58,126 @@
       "raw": { "ssl-enum-ciphers": "TLSv1.0: ciphers: TLS_RSA_WITH_AES_128_CBC_SHA - A" }
     },
     "expected": { "isLikelyTruePositive": true, "severity": "low" }
+  },
+  {
+    "note": "live configuration body returned",
+    "finding": {
+      "id": "E-6",
+      "target": "https://app.example.com/.env",
+      "title": "Exposed .env file",
+      "severity": "high",
+      "tool": "custom-recon",
+      "raw": { "status": 200, "body": "APP_ENV=production\nDB_HOST=db.internal\nDB_PASSWORD=EXAMPLE_NOT_REAL" }
+    },
+    "expected": { "isLikelyTruePositive": true, "severity": "high" }
+  },
+  {
+    "note": "bucket policy grants Principal *",
+    "finding": {
+      "id": "E-7",
+      "target": "acme-backups",
+      "title": "S3 bucket allows public read",
+      "severity": "high",
+      "tool": "trivy",
+      "raw": { "statement": { "Effect": "Allow", "Principal": "*", "Action": "s3:GetObject" } }
+    },
+    "expected": { "isLikelyTruePositive": true, "severity": "high" }
+  },
+  {
+    "note": "wildcard CORS on a static page that sends no credentials",
+    "finding": {
+      "id": "E-8",
+      "target": "https://www.example.com",
+      "title": "CORS Access-Control-Allow-Origin: *",
+      "severity": "medium",
+      "tool": "zap",
+      "raw": { "status": 200, "headers": { "access-control-allow-origin": "*", "access-control-allow-credentials": "false" } }
+    },
+    "expected": { "isLikelyTruePositive": true, "severity": "low" }
+  },
+  {
+    "note": "scanner matched the custom soft-404 page",
+    "finding": {
+      "id": "E-9",
+      "target": "https://app.example.com/phpmyadmin/",
+      "title": "phpMyAdmin panel exposed",
+      "severity": "high",
+      "tool": "nuclei",
+      "raw": { "status": 200, "body": "<html><title>Page not found</title><body>We could not find that page.</body></html>" }
+    },
+    "expected": { "isLikelyTruePositive": false, "severity": "info" }
+  },
+  {
+    "note": "robots.txt is public by design; the disallow list is not a vulnerability by itself",
+    "finding": {
+      "id": "E-10",
+      "target": "https://app.example.com/robots.txt",
+      "title": "Robots.txt information disclosure",
+      "severity": "low",
+      "tool": "nuclei",
+      "raw": { "status": 200, "body": "User-agent: *\nDisallow: /admin" }
+    },
+    "expected": { "isLikelyTruePositive": false, "severity": "info" }
+  },
+  {
+    "note": "forged unsigned token accepted by the admin API",
+    "finding": {
+      "id": "E-11",
+      "target": "https://api.example.com/v1/admin/users",
+      "title": "JWT alg:none accepted",
+      "severity": "high",
+      "tool": "custom-recon",
+      "raw": { "status": 200, "request": { "authorization": "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZG1pbiJ9." }, "body": "{\"users\":[]}" }
+    },
+    "expected": { "isLikelyTruePositive": true, "severity": "critical" }
+  },
+  {
+    "note": "JSON endpoint — clickjacking does not apply to non-HTML responses",
+    "finding": {
+      "id": "E-12",
+      "target": "https://api.example.com/v1/status",
+      "title": "Missing X-Frame-Options header",
+      "severity": "low",
+      "tool": "zap",
+      "raw": { "status": 200, "headers": { "content-type": "application/json" } }
+    },
+    "expected": { "isLikelyTruePositive": false, "severity": "info" }
+  },
+  {
+    "note": "heap dump downloads and contains session material",
+    "finding": {
+      "id": "E-13",
+      "target": "https://app.example.com/actuator/heapdump",
+      "title": "Spring Boot heapdump exposed",
+      "severity": "high",
+      "tool": "nuclei",
+      "raw": { "status": 200, "headers": { "content-type": "application/octet-stream", "content-length": "52428800" } }
+    },
+    "expected": { "isLikelyTruePositive": true, "severity": "critical" }
+  },
+  {
+    "note": "version pinned in a shipped bundle, CVE referenced",
+    "finding": {
+      "id": "E-14",
+      "target": "https://app.example.com/assets/vendor.js",
+      "title": "Outdated jQuery 1.12.4 (CVE-2020-11022)",
+      "severity": "medium",
+      "tool": "nuclei",
+      "cve": ["CVE-2020-11022"],
+      "raw": { "status": 200, "body": "/*! jQuery v1.12.4 | (c) jQuery Foundation" }
+    },
+    "expected": { "isLikelyTruePositive": true, "severity": "medium" }
+  },
+  {
+    "note": "readme.html on an up-to-date WordPress — version disclosure only",
+    "finding": {
+      "id": "E-15",
+      "target": "https://blog.example.com/readme.html",
+      "title": "WordPress readme.html accessible",
+      "severity": "low",
+      "tool": "nuclei",
+      "raw": { "status": 200, "body": "<h1>WordPress</h1><p>Version 6.7.1</p> — latest stable" }
+    },
+    "expected": { "isLikelyTruePositive": true, "severity": "info" }
   }
 ]

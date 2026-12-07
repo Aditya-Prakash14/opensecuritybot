@@ -1,0 +1,68 @@
+name: Eval
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, Monday 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: triage accuracy against the labeled set
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - run: npm ci
+      - run: npm run build
+
+      # The eval needs a provider; without the secret the job skips instead of failing nightly.
+      - name: Check provider secret
+        id: provider
+        env:
+          KEY: ${{ secrets.VAPT_LLM_API_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "VAPT_LLM_API_KEY is not set — add it (and optionally VAPT_LLM_MODEL / VAPT_LLM_BASE_URL variables) to enable the eval."
+          fi
+
+      - name: Run eval
+        if: steps.provider.outputs.ready == 'true'
+        env:
+          VAPT_LLM_BASE_URL: ${{ vars.VAPT_LLM_BASE_URL || 'https://api.openai.com/v1' }}
+          VAPT_LLM_MODEL: ${{ vars.VAPT_LLM_MODEL || 'gpt-4.1-mini' }}
+          VAPT_LLM_API_KEY: ${{ secrets.VAPT_LLM_API_KEY }}
+          VAPT_KEV: "0"
+          VAPT_NVD_MAX: "0"
+        run: |
+          set -o pipefail
+          npm run eval -- examples/eval/labeled.json --min-verdict 85 --min-severity 90 | tee eval-output.txt
+
+      - name: Publish scores to the job summary
+        if: always() && steps.provider.outputs.ready == 'true'
+        run: |
+          {
+            echo "## Triage eval (\`${{ vars.VAPT_LLM_MODEL || 'gpt-4.1-mini' }}\`)"
+            echo '```'
+            cat eval-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # History keeps drift visible release over release.
+      - name: Upload history artifact
+        if: always() && steps.provider.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-output-${{ github.run_id }}
+          path: eval-output.txt

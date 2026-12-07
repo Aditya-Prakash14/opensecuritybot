@@ -181,10 +181,10 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 4. Eval regression (nightly)
 
-- [ ] `.github/workflows/eval.yml` — schedule + manual dispatch, `VAPT_LLM_*` secrets
+- [x] `.github/workflows/eval.yml` — schedule + manual dispatch, `VAPT_LLM_*` secrets
 - [ ] Expand `examples/eval/labeled.json` 5 → ~50 items (synthetic + public patterns)
-- [ ] Thresholds (verdict ≥ 85%, severity ±1 ≥ 90%) fail the job; scores in the job summary
-- [ ] History artifact so drift is visible release-over-release
+- [x] Thresholds (verdict ≥ 85%, severity ±1 ≥ 90%) fail the job; scores in the job summary
+- [x] History artifact so drift is visible release-over-release
 
 ### 5. Throughput controls
 

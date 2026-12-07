@@ -466,8 +466,10 @@ cannot drive your terminal.
   model, edit an entry (e.g. set `isLikelyTruePositive` to `false`); the edit stands until the
   finding, the model or the prompt changes. Delete the file to re-triage everything.
 - `npm run eval [-- labeled.json]` triages a labeled set with your configured model and prints
-  verdict and severity agreement. `examples/eval/labeled.json` is a five-item seed; replace
-  it with findings your team has labeled.
+  verdict and severity agreement. `examples/eval/labeled.json` is a 15-item seed; replace
+  it with findings your team has labeled. `--min-verdict <pct>` and `--min-severity <pct>`
+  fail the run below a threshold — the weekly `eval.yml` workflow runs the set at 85/90,
+  skips itself when `VAPT_LLM_API_KEY` is not set, and keeps each output as a history artifact.
 
 ## Documentation site
 
