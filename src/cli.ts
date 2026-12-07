@@ -12,7 +12,17 @@ import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
 import { llmIdentity } from "./llm.js";
 import { EXIT_POLICY, failOnViolations, unverifiedViolations } from "./policy.js";
-import { buildReport, PROMPT_SHA, renderReportHtml, saveReport, saveReportHtml, triageConcurrency, triageMemo } from "./report.js";
+import {
+  applyBranding,
+  buildReport,
+  loadBranding,
+  PROMPT_SHA,
+  renderReportHtml,
+  saveReport,
+  saveReportHtml,
+  triageConcurrency,
+  triageMemo,
+} from "./report.js";
 import { runSkill } from "./runner.js";
 import { toSarif } from "./sarif.js";
 import { assertScanWindow, filterInScope, isInScope, loadScope, scopeEntries } from "./scope-guard.js";
@@ -260,6 +270,7 @@ program
   .option("--sarif", "emit SARIF 2.1.0 to stdout instead of markdown (files are still saved)")
   .option("--fail-on <severity>", "exit 2 when any finding is at/above this severity (triage-adjusted)")
   .option("--fail-on-unverified", "exit 2 when triage flags a finding for manual review")
+  .option("--brand <path>", "branding JSON (client, classification, logo) for the report header")
   .option("-q, --quiet", "suppress progress messages on stderr")
   .action(
     async (opts: {
@@ -272,11 +283,13 @@ program
       sarif?: boolean;
       failOn?: string;
       failOnUnverified?: boolean;
+      brand?: string;
       quiet?: boolean;
     }) => {
       await ensureConfigured();
       if (opts.json && opts.sarif) throw new Error("choose one of --json or --sarif");
       const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
+      const branding = opts.brand ? loadBranding(resolveWorkspacePath(opts.brand)) : undefined;
       mkdirSync(opts.out, { recursive: true }); // fail fast: a bad --out path must not cost N+1 LLM calls
       if (!opts.quiet) console.error(dim(`plan: report over ${findings.length} in-scope finding(s) — per-finding triage, then synthesis`));
       const ledgerPath = join(opts.out, "scan-ledger.jsonl");
@@ -291,22 +304,29 @@ program
         opts.quiet ? undefined : (msg) => console.error(dim(msg)),
         summarizeLedger(ledger, chain),
       );
+      const reportMarkdown = branding ? applyBranding(outcome.markdown, branding) : outcome.markdown;
       if (opts.json) {
-        process.stdout.write(`${JSON.stringify({ scope, findingsCount: findings.length, ...outcome }, null, 2)}\n`);
+        process.stdout.write(
+          `${JSON.stringify({ scope, findingsCount: findings.length, ...outcome, markdown: reportMarkdown }, null, 2)}\n`,
+        );
       } else if (opts.sarif) {
         process.stdout.write(
           `${JSON.stringify(toSarif(findings, outcome.triages, outcome.provenance, { failures: outcome.failures }), null, 2)}\n`,
         );
       } else {
-        process.stdout.write(`${outcome.markdown}\n`); // print before saving: a save failure must not discard the report
+        process.stdout.write(`${reportMarkdown}\n`); // print before saving: a save failure must not discard the report
       }
       let saveFailed = false;
       try {
-        const file = saveReport(outcome.markdown, opts.out);
+        const file = saveReport(reportMarkdown, opts.out);
         if (!opts.quiet) console.error(green(`saved: ${file}`));
         if (opts.html) {
-          const title = scope.engagement ? `${scope.engagement} — VAPT Report` : "VAPT Assessment Report";
-          const html = renderReportHtml(outcome.markdown, title);
+          const title = branding?.client
+            ? `${branding.client} — VAPT Report`
+            : scope.engagement
+              ? `${scope.engagement} — VAPT Report`
+              : "VAPT Assessment Report";
+          const html = renderReportHtml(reportMarkdown, title, branding);
           const htmlFile = saveReportHtml(html, opts.out);
           if (!opts.quiet) console.error(green(`saved: ${htmlFile}`));
         }
