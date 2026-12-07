@@ -35,7 +35,8 @@ If a ledger exists at `<out>/scan-ledger.jsonl`, its steps are folded into the s
 - `vapt-report-<YYYYMMDDTHHMMSS>.md` — always written, under `-o <dir>` (default `./report`).
 - `vapt-report-<YYYYMMDDTHHMMSS>.html` — with `--html`: a standalone responsive HTML document. The title uses the `engagement` field from `scope.json` when present, otherwise "VAPT Assessment Report".
 - The Markdown is printed to **stdout before saving**. A save failure prints a warning, keeps the printed report, and exits `1` — a disk problem never discards the report.
-- `--json` emits `{ "scope", "findingsCount", "markdown", "failures" }` to stdout instead of printing the Markdown. Files are still saved in this mode.
+- `--json` emits `{ "scope", "findingsCount", "markdown", "failures", "provenance", "triages" }` to stdout instead of printing the Markdown. Files are still saved in this mode.
+- `--sarif` emits one SARIF 2.1.0 log to stdout instead of the Markdown: one rule per template/tool, severity mapped to `error`/`warning`/`note`, triage fields in result properties, and a stable `partialFingerprints` hash. Files are still saved in this mode. `--json` and `--sarif` are mutually exclusive.
 - `--quiet` suppresses progress on stderr; the report body still goes to stdout.
 
 ## Failure handling and exit codes

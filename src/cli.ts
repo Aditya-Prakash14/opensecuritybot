@@ -8,8 +8,10 @@ import { findCveIds, isKnownExploited, loadCveCache, markKnownExploited, prefetc
 import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown } from "./diff.js";
 import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
-import { buildReport, renderReportHtml, saveReport, saveReportHtml, TRIAGE_CONCURRENCY, triageMemo } from "./report.js";
+import { llmIdentity } from "./llm.js";
+import { buildReport, PROMPT_SHA, renderReportHtml, saveReport, saveReportHtml, TRIAGE_CONCURRENCY, triageMemo } from "./report.js";
 import { runSkill } from "./runner.js";
+import { toSarif } from "./sarif.js";
 import { assertScanWindow, filterInScope, isInScope, loadScope, scopeEntries } from "./scope-guard.js";
 import { startSession } from "./session.js";
 import { ensureConfigured, runSetup } from "./setup.js";
@@ -138,62 +140,94 @@ program
   .option("-o, --out <dir>", "directory holding triage-cache.json (shared with `report`)", "./report")
   .option("--id <findingId>", "triage only one finding by id")
   .option("--json", "emit structured JSON instead of markdown")
+  .option("--sarif", "emit SARIF 2.1.0 instead of markdown (GitHub code scanning, CI)")
   .option("-q, --quiet", "suppress progress messages on stderr")
-  .action(async (opts: { findings: string; scope: string; cache: string; out: string; id?: string; json?: boolean; quiet?: boolean }) => {
-    await ensureConfigured();
-    const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
-    const queue = opts.id ? findings.filter((f) => f.id === opts.id) : findings;
-    if (queue.length === 0) throw new Error(`finding ${opts.id} not found among in-scope findings`);
-    if (!opts.quiet) {
-      console.error(
-        dim(`plan: ${queue.length} finding(s), severity-desc: ${queue.map((f) => `${f.id}(${f.severity ?? "?"})`).join(", ")}`),
-      );
-    }
-    const ctx: TriageCtx = { scope, cache };
-    const results: TriageResult[] = [];
-    let failed = 0;
-    if (opts.json) {
-      // Concurrent like report(); results keep severity order and failures are reported individually.
-      const out: (TriageResult | null)[] = new Array(queue.length).fill(null);
-      const memo = triageMemo(join(opts.out, "triage-cache.json"));
-      let next = 0;
-      const worker = async () => {
-        while (next < queue.length) {
-          const i = next++;
-          const f = queue[i]!;
+  .action(
+    async (opts: {
+      findings: string;
+      scope: string;
+      cache: string;
+      out: string;
+      id?: string;
+      json?: boolean;
+      sarif?: boolean;
+      quiet?: boolean;
+    }) => {
+      await ensureConfigured();
+      if (opts.json && opts.sarif) throw new Error("choose one of --json or --sarif");
+      const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
+      const queue = opts.id ? findings.filter((f) => f.id === opts.id) : findings;
+      if (queue.length === 0) throw new Error(`finding ${opts.id} not found among in-scope findings`);
+      if (!opts.quiet) {
+        console.error(
+          dim(`plan: ${queue.length} finding(s), severity-desc: ${queue.map((f) => `${f.id}(${f.severity ?? "?"})`).join(", ")}`),
+        );
+      }
+      const ctx: TriageCtx = { scope, cache };
+      const results: TriageResult[] = [];
+      let failed = 0;
+      if (opts.json || opts.sarif) {
+        // Concurrent like report(); results keep severity order and failures are reported individually.
+        const out: (TriageResult | null)[] = new Array(queue.length).fill(null);
+        const failedIds: string[] = [];
+        const memo = triageMemo(join(opts.out, "triage-cache.json"));
+        let next = 0;
+        const worker = async () => {
+          while (next < queue.length) {
+            const i = next++;
+            const f = queue[i]!;
+            try {
+              out[i] = await memo.triage(f, ctx);
+              if (!opts.quiet) console.error(dim(`triaged ${f.id} (${f.severity ?? "?"})`));
+            } catch (e) {
+              failed++;
+              failedIds.push(f.id);
+              console.error(red(`fail: ${f.id}: ${(e as Error).message}`));
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, queue.length) }, worker));
+        memo.save(opts.quiet ? undefined : (m) => console.error(dim(m)));
+        results.push(...out.filter((r): r is TriageResult => r !== null));
+        if (opts.sarif) {
+          const { model, endpoint } = llmIdentity();
+          const sarif = toSarif(
+            queue,
+            results,
+            {
+              tool: `opensecuritybot ${VERSION}`,
+              model,
+              endpoint,
+              promptSha256: PROMPT_SHA,
+              generatedAt: new Date().toISOString(),
+            },
+            { failures: failedIds },
+          );
+          process.stdout.write(`${JSON.stringify(sarif, null, 2)}\n`);
+        } else {
+          process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
+        }
+      } else {
+        for (const [i, f] of queue.entries()) {
+          process.stdout.write(findingHeader(f, { index: i + 1, total: queue.length, kev: isKnownExploited(f, cache) }));
+          const sp = !opts.quiet ? spinner(`Triaging ${f.id}`) : { stop: () => {} };
           try {
-            out[i] = await memo.triage(f, ctx);
-            if (!opts.quiet) console.error(dim(`triaged ${f.id} (${f.severity ?? "?"})`));
+            await streamMarkdown(triageFindingMarkdownStream(f, ctx), { onFirstChunk: () => sp.stop() });
           } catch (e) {
             failed++;
             console.error(red(`fail: ${f.id}: ${(e as Error).message}`));
+          } finally {
+            sp.stop();
           }
+          process.stdout.write("\n");
         }
-      };
-      await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, queue.length) }, worker));
-      memo.save(opts.quiet ? undefined : (m) => console.error(dim(m)));
-      results.push(...out.filter((r): r is TriageResult => r !== null));
-      process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
-    } else {
-      for (const [i, f] of queue.entries()) {
-        process.stdout.write(findingHeader(f, { index: i + 1, total: queue.length, kev: isKnownExploited(f, cache) }));
-        const sp = !opts.quiet ? spinner(`Triaging ${f.id}`) : { stop: () => {} };
-        try {
-          await streamMarkdown(triageFindingMarkdownStream(f, ctx), { onFirstChunk: () => sp.stop() });
-        } catch (e) {
-          failed++;
-          console.error(red(`fail: ${f.id}: ${(e as Error).message}`));
-        } finally {
-          sp.stop();
-        }
-        process.stdout.write("\n");
       }
-    }
-    if (failed > 0) {
-      console.error(red(`${failed}/${queue.length} finding(s) failed`));
-      process.exitCode = 1;
-    }
-  });
+      if (failed > 0) {
+        console.error(red(`${failed}/${queue.length} finding(s) failed`));
+        process.exitCode = 1;
+      }
+    },
+  );
 
 program
   .command("report")
@@ -204,10 +238,21 @@ program
   .option("-o, --out <dir>", "report output directory", "./report")
   .option("--html", "save standalone HTML report in addition to markdown")
   .option("--json", "emit structured JSON payload to stdout instead of markdown")
+  .option("--sarif", "emit SARIF 2.1.0 to stdout instead of markdown (files are still saved)")
   .option("-q, --quiet", "suppress progress messages on stderr")
   .action(
-    async (opts: { findings: string; scope: string; cache: string; out: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
+    async (opts: {
+      findings: string;
+      scope: string;
+      cache: string;
+      out: string;
+      html?: boolean;
+      json?: boolean;
+      sarif?: boolean;
+      quiet?: boolean;
+    }) => {
       await ensureConfigured();
+      if (opts.json && opts.sarif) throw new Error("choose one of --json or --sarif");
       const { scope, findings, cache } = await prepare(opts.findings, opts.scope, opts.cache, opts.quiet);
       mkdirSync(opts.out, { recursive: true }); // fail fast: a bad --out path must not cost N+1 LLM calls
       if (!opts.quiet) console.error(dim(`plan: report over ${findings.length} in-scope finding(s) — per-finding triage, then synthesis`));
@@ -225,6 +270,10 @@ program
       );
       if (opts.json) {
         process.stdout.write(`${JSON.stringify({ scope, findingsCount: findings.length, ...outcome }, null, 2)}\n`);
+      } else if (opts.sarif) {
+        process.stdout.write(
+          `${JSON.stringify(toSarif(findings, outcome.triages, outcome.provenance, { failures: outcome.failures }), null, 2)}\n`,
+        );
       } else {
         process.stdout.write(`${outcome.markdown}\n`); // print before saving: a save failure must not discard the report
       }

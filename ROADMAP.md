@@ -103,17 +103,17 @@ spike itself.
 
 ### 1. SARIF 2.1.0 export
 
-- [ ] `src/sarif.ts` — `toSarif(findings, results, provenance)`:
-  - [ ] `runs[].tool.driver` with name/version/`informationUri`
-  - [ ] `rules[]` from finding templates/ids; `results[]` with severity mapping
+- [x] `src/sarif.ts` — `toSarif(findings, results, provenance)`:
+  - [x] `runs[].tool.driver` with name/version/`informationUri`
+  - [x] `rules[]` from finding templates/ids; `results[]` with severity mapping
         (critical/high → `error`, medium → `warning`, low/info → `note`)
-  - [ ] `properties`: triage verdict, confidence, adjustedSeverity, OWASP category
-  - [ ] `partialFingerprints` (stable hash of finding signature) so code scanning dedupes
-  - [ ] Network findings: target URL in `logicalLocations` / `properties` (URLs are not
+  - [x] `properties`: triage verdict, confidence, adjustedSeverity, OWASP category
+  - [x] `partialFingerprints` (stable hash of finding signature) so code scanning dedupes
+  - [x] Network findings: target URL in `logicalLocations` / `properties` (URLs are not
         files; keep a documented convention)
-- [ ] CLI: `vapt triage --sarif` and `vapt report --sarif` (stdout only, like `--json`)
-- [ ] Tests: structural SARIF assertions (zero-dep walk), severity mapping, fingerprint stability
-- [ ] Docs: `cli-reference` + `reports` pages
+- [x] CLI: `vapt triage --sarif` and `vapt report --sarif` (stdout only, like `--json`)
+- [x] Tests: structural SARIF assertions (zero-dep walk), severity mapping, fingerprint stability
+- [x] Docs: `cli-reference` + `reports` pages
 
 ### 2. SARIF import
 

@@ -70,7 +70,7 @@ vapt init -d engagements/acme
 ## vapt triage
 
 ```sh
-vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json] [-q]
+vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json|--sarif] [-q]
 ```
 
 | Option | Default | Description |
@@ -80,20 +80,22 @@ vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--js
 | `-c, --cache <dir>` | `./cve-cache` | NVD cve-cache directory |
 | `--id <findingId>` | — | triage only this finding (must be in scope) |
 | `--json` | off | emit a structured JSON array instead of markdown; up to 4 calls in flight |
+| `--sarif` | off | emit one SARIF 2.1.0 log instead of markdown (mutually exclusive with `--json`) |
 | `-q, --quiet` | off | suppress progress messages on stderr |
 
-Markdown mode streams one triage per finding, severity-descending. `--json` runs concurrently but the array keeps severity order; failed findings are omitted from the array, reported on stderr, and set exit code `1`.
+Markdown mode streams one triage per finding, severity-descending. `--json` and `--sarif` run concurrently but keep severity order; failed findings are omitted, reported on stderr, and set exit code `1`. SARIF results carry `partialFingerprints` so code scanning dedupes re-uploads, a rule per template/tool, and triage verdict/confidence/adjusted severity/OWASP/manual-review as result properties. Network targets use `logicalLocations`; source findings with `raw.file`/`raw.line` use `physicalLocation` with a region.
 
 ```sh
 vapt triage -f findings.json -s scope.json
 vapt triage -f findings.json --json | jq '.[] | select(.triage.adjustedSeverity == "high")'
+vapt triage -f findings.json --sarif > vapt.sarif
 vapt triage -f findings.json --id F-2
 ```
 
 ## vapt report
 
 ```sh
-vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json] [-q]
+vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json|--sarif] [-q]
 ```
 
 | Option | Default | Description |
@@ -104,13 +106,15 @@ vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json]
 | `-o, --out <dir>` | `./report` | report output directory |
 | `--html` | off | also save a standalone HTML report |
 | `--json` | off | emit the JSON payload (`scope`, `findingsCount`, `markdown`, `failures`) instead of markdown |
+| `--sarif` | off | emit SARIF 2.1.0 instead of markdown (mutually exclusive with `--json`); files are still saved |
 | `-q, --quiet` | off | suppress progress messages on stderr |
 
-Triages every finding (up to 4 in flight), then one synthesis call writes sections 1–5. The Markdown is printed to stdout before saving; files are still saved when `--json` is used. Exit code is `1` if any finding failed triage or if saving failed.
+Triages every finding (up to 4 in flight), then one synthesis call writes sections 1–5. The Markdown is printed to stdout before saving; files are still saved when `--json` or `--sarif` is used. Exit code is `1` if any finding failed triage or if saving failed.
 
 ```sh
 vapt report -f findings.json -s scope.json -c cve-cache -o report/
 vapt report -f findings.json -s scope.json --html
+vapt report -f findings.json -s scope.json --sarif > vapt.sarif
 ```
 
 ## vapt diff
