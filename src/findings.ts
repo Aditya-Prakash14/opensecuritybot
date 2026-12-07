@@ -185,12 +185,60 @@ function parseBurpXml(content: string): unknown[] {
   return out;
 }
 
+/** Nessus `.nessus` XML export: `ReportHost` blocks with numeric-severity `ReportItem`s. */
+function parseNessusXml(content: string): unknown[] {
+  const out: unknown[] = [];
+  for (const hostMatch of content.matchAll(/<ReportHost name="([^"]*)">([\s\S]*?)<\/ReportHost>/g)) {
+    const hostName = decodeXml(hostMatch[1]!).trim();
+    const hostBlock = hostMatch[2]!;
+    const fqdn = decodeXml(/<tag name="host-fqdn">([^<]*)<\/tag>/.exec(hostBlock)?.[1] ?? "").trim();
+    const host = fqdn || hostName;
+    for (const itemMatch of hostBlock.matchAll(/<ReportItem\s+([^>]*)>([\s\S]*?)<\/ReportItem>/g)) {
+      const attrs: Record<string, string> = {};
+      for (const attr of itemMatch[1]!.matchAll(/([A-Za-z0-9_]+)="([^"]*)"/g)) attrs[attr[1]!] = decodeXml(attr[2]!);
+      const body = itemMatch[2]!;
+      const field = (tag: string): string | undefined => {
+        const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`).exec(body);
+        const v = m ? decodeXml(m[1]!).trim() : "";
+        return v || undefined;
+      };
+      const port = Number(attrs.port);
+      const target = Number.isInteger(port) && port > 0 ? `${host}:${port}` : host;
+      if (!target) continue;
+      const severity = ["info", "low", "medium", "high", "critical"][Number(attrs.severity)] ?? "info";
+      const cves = [...body.matchAll(/<cve>([^<]*)<\/cve>/g)]
+        .map((m) => decodeXml(m[1]!).trim().toUpperCase())
+        .filter((c) => /^CVE-\d{4}-\d{4,}$/.test(c));
+      const solution = field("solution");
+      const description = [field("description"), solution ? `Solution: ${solution}` : ""].filter(Boolean).join("\n\n");
+      const output = field("plugin_output");
+      out.push({
+        target,
+        title: attrs.pluginName || `Nessus plugin ${attrs.pluginID ?? "unknown"}`,
+        severity,
+        tool: "nessus",
+        ...(cves.length ? { cve: cves } : {}),
+        ...(description ? { description: description.length > 2000 ? `${description.slice(0, 2000)}…` : description } : {}),
+        ...(output ? { plugin_output: output } : {}),
+        raw: { ...attrs },
+      });
+    }
+  }
+  return out;
+}
+
 function parseRawFindingsData(content: string, path: string): unknown[] {
   // Burp Suite XML export (flat <issues><issue> records)
   if (/<issues[\s>]/.test(content)) {
     const issues = parseBurpXml(content);
     if (issues.length === 0) throw new Error(`${path}: Burp XML export contains no <issue> entries`);
     return issues;
+  }
+  // Nessus `.nessus` export: ReportHost blocks with numeric-severity ReportItems
+  if (/<NessusClientData_v2[\s>]/.test(content)) {
+    const items = parseNessusXml(content);
+    if (items.length === 0) throw new Error(`${path}: Nessus report contains no ReportItem entries`);
+    return items;
   }
   let data: unknown;
   try {
@@ -253,7 +301,7 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
     if (zapAlerts.length > 0) return zapAlerts;
   }
   throw new Error(
-    `${path}: expected a non-empty array, { "findings": [...] }, a SARIF 2.1.0 log or a supported scanner export (ZAP, Trivy, ffuf, Burp)`,
+    `${path}: expected a non-empty array, { "findings": [...] }, a SARIF 2.1.0 log or a supported scanner export (ZAP, Trivy, ffuf, Burp, Nessus)`,
   );
 }
 

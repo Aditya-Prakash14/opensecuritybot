@@ -151,6 +151,7 @@ Accepted formats:
 - A Trivy JSON report (`trivy -f json`): vulnerabilities and failed misconfigurations. Container findings key on the image reference; filesystem findings resolve real paths so `vapt audit`-style scope entries work.
 - ffuf JSON output (`ffuf -of json`): each content-discovery hit becomes an informational finding on the URL, with the fuzzed input and response size/status for context.
 - A Burp Suite XML export (`<issues><issue>`): host+path targets, CDATA-safe descriptions, serial numbers as ids.
+- A Nessus `.nessus` XML report: fqdn/ip targets with ports, numeric severity, all CVEs per item.
 - Nuclei JSONL — one JSON object per line; `info.name` and `info.severity` are picked up.
 - A SARIF 2.1.0 log from any producer (Semgrep, CodeQL, Trivy, …). `ruleId` becomes `template_id`, `message.text` the title, `level` (or a numeric `security-severity`) the severity, and `physicalLocation` the path target with its line in `raw`. Relative paths resolve against the current directory; `file://` URIs and Windows paths are handled. Network targets come from `logicalLocations` or `properties.url`. Scanner `partialFingerprints` become stable `SARIF-…` ids.
 
