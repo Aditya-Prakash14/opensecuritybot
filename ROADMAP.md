@@ -117,14 +117,14 @@ spike itself.
 
 ### 2. SARIF import
 
-- [ ] `src/findings.ts` — detect `{ version, runs: [{ tool, results }] }` and map:
+- [x] `src/findings.ts` — detect `{ version, runs: [{ tool, results }] }` and map:
       ruleId → id, message.text → title, level → severity,
       `physicalLocation.artifactLocation.uri` → path target (scope-guard already handles
       Windows paths), `logicalLocations` → URL targets
-- [ ] Use `partialFingerprints` for stable dedup ids
-- [ ] Fixtures + e2e test: minimal Semgrep, CodeQL and Trivy SARIF through
-      loadFindings → scope filter → stubbed triage
-- [ ] Docs: supported input formats table in README
+- [x] Use `partialFingerprints` for stable dedup ids
+- [x] Fixtures + e2e test: minimal Semgrep, CodeQL and Trivy SARIF through
+      loadFindings → scope filter → `vapt diff`
+- [x] Docs: supported input formats table in README
 
 ### 3. Policy gate (CI exit codes)
 

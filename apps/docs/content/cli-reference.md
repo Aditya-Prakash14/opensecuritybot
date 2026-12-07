@@ -125,8 +125,8 @@ vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] 
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `-b, --baseline <path>` | required | baseline findings file (JSON, JSONL or ZAP JSON) |
-| `-c, --current <path>` | required | current findings file after remediation (JSON, JSONL or ZAP JSON) |
+| `-b, --baseline <path>` | required | baseline findings file (JSON, JSONL, ZAP JSON or SARIF 2.1.0) |
+| `-c, --current <path>` | required | current findings file after remediation (JSON, JSONL, ZAP JSON or SARIF 2.1.0) |
 | `-s, --scope <path>` | — | confirmed scope file; filters out-of-scope findings, fail-closed |
 | `-o, --out <path>` | — | save the delta report to a file (Markdown or HTML) |
 | `--html` | off | format the report as standalone HTML |

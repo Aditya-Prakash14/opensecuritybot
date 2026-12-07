@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fromSarif, isSarifLog } from "./sarif-import.js";
 import type { Finding } from "./types.js";
 import { stripControl } from "./ui.js";
 
@@ -27,24 +28,9 @@ function parseZapRisk(risk: unknown): string {
 }
 
 function parseRawFindingsData(content: string, path: string): unknown[] {
+  let data: unknown;
   try {
-    const data = JSON.parse(content);
-    if (Array.isArray(data)) return data;
-    if (Array.isArray((data as any)?.findings)) return (data as any).findings;
-    // Auto-detect OWASP ZAP JSON export
-    if (Array.isArray((data as any)?.site)) {
-      const zapAlerts: unknown[] = [];
-      for (const s of (data as any).site) {
-        if (Array.isArray(s?.alerts)) {
-          for (const a of s.alerts) {
-            const target = a?.instances?.[0]?.uri ?? s?.["@name"] ?? s?.name;
-            zapAlerts.push({ ...a, target, title: a?.alert ?? a?.name, severity: parseZapRisk(a?.riskdesc ?? a?.risk) });
-          }
-        }
-      }
-      if (zapAlerts.length > 0) return zapAlerts;
-    }
-    throw new Error('expected a non-empty array or { "findings": [...] }');
+    data = JSON.parse(content);
   } catch (err) {
     // Attempt line-delimited JSON (Nuclei JSONL output)
     const lines = content
@@ -67,6 +53,30 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
     }
     throw new Error(`${path}: not readable as JSON or JSONL (${(err as Error).message})`);
   }
+
+  if (Array.isArray(data)) return data;
+  // Auto-detect SARIF 2.1.0 (Semgrep, CodeQL, Trivy, ...). Relative code paths resolve against cwd.
+  if (isSarifLog(data)) {
+    const imported = fromSarif(data);
+    if (imported.length === 0)
+      throw new Error(`${path}: SARIF log has no results with a usable target (physicalLocation or http(s) logical location)`);
+    return imported;
+  }
+  if (Array.isArray((data as any)?.findings)) return (data as any).findings;
+  // Auto-detect OWASP ZAP JSON export
+  if (Array.isArray((data as any)?.site)) {
+    const zapAlerts: unknown[] = [];
+    for (const s of (data as any).site) {
+      if (Array.isArray(s?.alerts)) {
+        for (const a of s.alerts) {
+          const target = a?.instances?.[0]?.uri ?? s?.["@name"] ?? s?.name;
+          zapAlerts.push({ ...a, target, title: a?.alert ?? a?.name, severity: parseZapRisk(a?.riskdesc ?? a?.risk) });
+        }
+      }
+    }
+    if (zapAlerts.length > 0) return zapAlerts;
+  }
+  throw new Error(`${path}: expected a non-empty array, { "findings": [...] } or a SARIF 2.1.0 log`);
 }
 
 const KEEP_KEYS = ["title", "description", "severity", "tool", "cve", "template_id", "template-id"];
