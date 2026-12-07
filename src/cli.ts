@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Command } from "commander";
 import { auditRepo, loadKnowledgePacks } from "./audit.js";
+import { COMPLETION_SHELLS, completionScript } from "./completions.js";
 import { findCveIds, isKnownExploited, loadCveCache, markKnownExploited, prefetchMissingCves } from "./cve-cache.js";
 import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown } from "./diff.js";
 import { deduplicateFindings, loadFindings } from "./findings.js";
@@ -351,6 +352,16 @@ program
       console.log(dim("\nrun: vapt audit <path> [--knowledge <name,...|all>]"));
     }
     console.log("");
+  });
+
+program
+  .command("completions")
+  .description("print a shell completion script (bash, zsh, fish)")
+  .argument("<shell>", `one of: ${COMPLETION_SHELLS.join(", ")}`)
+  .action((shell: string) => {
+    const script = completionScript(shell);
+    if (!script) throw new Error(`unknown shell "${shell}" — expected one of: ${COMPLETION_SHELLS.join(", ")}`);
+    process.stdout.write(script);
   });
 
 program

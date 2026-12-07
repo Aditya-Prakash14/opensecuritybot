@@ -189,6 +189,7 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt skills [--dir <dir>]` | list the reviewed scan skills and the audit knowledge packs |
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
 | `vapt audit <path> [-t <target>] [-k <packs>] [-o <dir>] [--ledger <path>] [--max-bytes <n>] [--chunk-bytes <n>] [-q]` | audit local source code against the reviewed attack classes and write candidate findings |
+| `vapt completions <bash\|zsh\|fish>` | print a shell completion script |
 
 ## CI (GitHub Actions)
 
