@@ -27,7 +27,7 @@ Triage calls receive the full finding, evidence included. The synthesis pass rec
 
 ## Methodology from the execution ledger
 
-If a ledger exists at `<out>/scan-ledger.jsonl`, its steps are folded into the synthesis prompt with instructions to reproduce them verbatim in section 2 (Scope & Methodology). One bullet per step, in file order, capped at 50 — beyond that a single "… and N more step(s)" line. Each bullet carries the timestamp, skill, target, full argv, exit code, duration, output size and a short SHA-256 prefix.
+If a ledger exists at `<out>/scan-ledger.jsonl`, its steps are folded into the synthesis prompt with instructions to reproduce them verbatim in section 2 (Scope & Methodology). One bullet per step, in file order, capped at 50 — beyond that a single "… and N more step(s)" line. Each bullet carries the timestamp, skill, target, full argv, exit code, duration, output size and a short SHA-256 prefix. The same block carries the evidence-vault summary — sealed entry ids and the manifest chain state — when the active workspace has a vault, so the report references real evidence instead of implying it.
 
 `vapt scan` writes `report/scan-ledger.jsonl` by default, and `vapt report -o report` reads the same path. If you changed either `scan --ledger` or `report -o`, keep them aligned — the ledger is read relative to the report output directory.
 

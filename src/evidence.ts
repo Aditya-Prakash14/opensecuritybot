@@ -130,6 +130,26 @@ export function loadEvidence(engagement: string, store?: string): EvidenceEntry[
 }
 
 /**
+ * One methodology bullet for the engagement's vault — sealed-entry count, manifest chain
+ * state and entry ids — or "" when the engagement has no vault yet. `vapt report` folds
+ * this into the methodology section so the deliverable references real evidence.
+ */
+export function summarizeEvidence(engagement: string, store?: string): string {
+  let dir: string;
+  try {
+    dir = dirFor(engagement, store);
+  } catch {
+    return ""; // an invalid engagement name simply has no vault
+  }
+  const entries = loadEvidence(engagement, store);
+  if (entries.length === 0) return "";
+  const chain = verifyLedger(manifestPath(dir));
+  const ids = entries.slice(0, 20).map((e) => e.id);
+  const more = entries.length > ids.length ? ` … and ${entries.length - ids.length} more` : "";
+  return `Evidence vault "${engagement}": ${entries.length} sealed file(s), manifest chain ${chain} — ids: ${ids.join(", ")}${more}. Evidence is held in the access-controlled vault; \`vapt evidence verify -e ${engagement}\` re-checks it.`;
+}
+
+/**
  * Check the manifest chain ("intact"/"broken at line N"/"unchained") and re-open every
  * entry: the GCM tag must verify and the plaintext must hash to the recorded value.
  */

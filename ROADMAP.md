@@ -202,7 +202,7 @@ code scanning, and a red/green PR gate — with zero local install.
 - [x] `vapt evidence add <file...>` — AES-256-GCM encrypted store under the config dir,
       hash manifest chained like `scan-ledger.jsonl`
 - [x] `vapt evidence list` / `verify` — integrity check, unwrap keys per engagement
-- [ ] Report references vault entry ids instead of implying evidence exists
+- [x] Report references vault entry ids instead of implying evidence exists
 - [x] Tests: round-trip, tamper detection, missing-key errors
 
 ### 2. Burp / Nessus normalizers

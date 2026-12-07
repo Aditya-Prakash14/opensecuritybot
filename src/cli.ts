@@ -7,7 +7,7 @@ import { auditRepo, loadKnowledgePacks } from "./audit.js";
 import { COMPLETION_SHELLS, completionScript } from "./completions.js";
 import { findCveIds, isKnownExploited, loadCveCache, markKnownExploited, prefetchMissingCves } from "./cve-cache.js";
 import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown } from "./diff.js";
-import { addEvidence, loadEvidence, verifyEvidence } from "./evidence.js";
+import { addEvidence, loadEvidence, summarizeEvidence, verifyEvidence } from "./evidence.js";
 import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
 import { llmIdentity } from "./llm.js";
@@ -298,11 +298,12 @@ program
       if (!opts.quiet && ledger.length > 0)
         console.error(dim(`methodology: ${ledger.length} scan step(s) from the execution ledger (hash chain ${chain})`));
       if (chain?.startsWith("broken")) console.error(yellow(`warn: scan ledger hash chain ${chain} — the ledger was modified`));
+      const methodology = [summarizeEvidence(getActiveWorkspace() ?? "default"), summarizeLedger(ledger, chain)].filter(Boolean).join("\n");
       const outcome = await buildReport(
         findings,
         { scope, cache, resultsPath: join(opts.out, "triage-cache.json") },
         opts.quiet ? undefined : (msg) => console.error(dim(msg)),
-        summarizeLedger(ledger, chain),
+        methodology || undefined,
       );
       const reportMarkdown = branding ? applyBranding(outcome.markdown, branding) : outcome.markdown;
       if (opts.json) {
