@@ -151,8 +151,8 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt setup` | provider/API-key/model wizard → `~/.config/vapt/config.json` |
 | `vapt init [-d <dir>]` | scaffold a workspace: `scope.json`, `cve-cache/`, `report/` |
 | `vapt workspace [list\|create\|use\|current]` | multi-engagement workspace management |
-| `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`) |
-| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json] [-q]` | compile full VAPT report (Markdown + HTML) |
+| `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json\|--sarif] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`; `--sarif` emits SARIF 2.1.0) |
+| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json\|--sarif] [-q]` | compile full VAPT report (Markdown + HTML, or SARIF) |
 | `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [-q]` | compare baseline vs re-test findings (remediation delta verification) |
 | `vapt skills [--dir <dir>]` | list the reviewed scan skills and the audit knowledge packs |
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
@@ -287,6 +287,9 @@ vapt triage -f findings.json -s scope.json -c cve-cache/
 vapt triage -f findings.json -s scope.json --json \
   | jq '.[] | select(.triage.adjustedSeverity == "high")'
 
+# SARIF 2.1.0 for GitHub code scanning / CI dashboards
+vapt triage -f findings.json -s scope.json --sarif > vapt.sarif
+
 # single finding
 vapt triage -f findings.json -s scope.json --id F-2
 
@@ -316,8 +319,15 @@ vapt report -f findings.json -s scope.json -c cve-cache/ -o report/
 </details>
 
 **Output contract** — chrome (plan, skips, warnings, spinners, progress) goes to **stderr**;
-data (markdown, JSON, listings) goes to **stdout**, so `--json` is always pipe-safe. Exit
-code is `1` if any finding failed; partial results are still emitted.
+data (markdown, JSON, SARIF, listings) goes to **stdout**, so `--json` and `--sarif` are
+always pipe-safe. Exit code is `1` if any finding failed; partial results are still emitted.
+
+SARIF export keeps one rule per template/tool, maps triage-adjusted severity to
+`error`/`warning`/`note`, and writes a stable `partialFingerprints` hash per finding so
+re-uploads update an alert instead of opening a new one. Network targets land in
+`logicalLocations`; source findings with a `file`/`line` in `raw` (such as `vapt audit`)
+land in `physicalLocation` with a region. Triage verdict, confidence, adjusted severity,
+OWASP category and the manual-review flag travel as result properties.
 
 ## Configuration
 
@@ -411,6 +421,7 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 | `src/config.ts` | saved provider config, owner-only writes |
 | `src/triage.ts` | per-finding triage — structured JSON and streamed markdown |
 | `src/report.ts` | report build (concurrent triage + synthesis) and saving |
+| `src/sarif.ts` | SARIF 2.1.0 export (rules, levels, fingerprints, triage properties) |
 | `src/verify.ts` | schema validation, CVE cross-check |
 | `src/scope-guard.ts` | scope matching and pre-LLM filtering |
 | `src/findings.ts` | findings loading/normalization, id handling, scanner parsers (ZAP/Nuclei), deduplication |
@@ -432,7 +443,7 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 ## Tests
 
 ```sh
-npm test        # 103 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
+npm test        # 106 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
                 # auto-fetch, verify, findings parsing/dedup/evidence capping, report + HTML,
                 # retry/timeout (incl. stalled streams), prompt-data escaping, streaming, config,
                 # diff (fail-closed scope), Anthropic messages, workspace, scan skills,
