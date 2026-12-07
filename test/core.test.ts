@@ -315,6 +315,50 @@ test("findings: parses ffuf JSON content-discovery output", () => {
   assert.throws(() => loadFindings(empty), /ffuf output has no results/);
 });
 
+test("findings: parses Burp Suite XML exports", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-burp-"));
+  const file = join(dir, "burp.xml");
+  writeFileSync(
+    file,
+    `<?xml version="1.0"?>
+<!DOCTYPE issues [ <!ELEMENT issues (issue*)> ]>
+<issues burpVersion="2025.1" exportTime="Mon Dec 07 12:00:00 IST 2026">
+<issue>
+  <serialNumber>1234567890</serialNumber>
+  <type>1049088</type>
+  <name>SQL injection</name>
+  <host ip="203.0.113.7">https://app.example.com</host>
+  <path><![CDATA[/login?next=/admin]]></path>
+  <location><![CDATA[https://app.example.com/login?next=/admin]]></location>
+  <severity>High</severity>
+  <confidence>Certain</confidence>
+  <issueDetail><![CDATA[The <b>next</b> parameter appears to be vulnerable &amp; exploitable.]]></issueDetail>
+</issue>
+<issue>
+  <serialNumber>9876543210</serialNumber>
+  <name>Cookie without HttpOnly flag</name>
+  <host>https://app.example.com</host>
+  <path><![CDATA[/]]></path>
+  <severity>Low</severity>
+  <issueBackground><![CDATA[HttpOnly helps against XSS.]]></issueBackground>
+</issue>
+<issue>
+  <name>No target at all</name>
+</issue>
+</issues>`,
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 2, "the issue without a host is skipped");
+  assert.equal(res.findings[0]!.id, "1234567890");
+  assert.equal(res.findings[0]!.target, "https://app.example.com/login?next=/admin");
+  assert.equal(res.findings[0]!.title, "SQL injection");
+  assert.equal(res.findings[0]!.severity, "high");
+  assert.equal(res.findings[0]!.tool, "burp");
+  assert.equal(res.findings[0]!.description, "The <b>next</b> parameter appears to be vulnerable & exploitable.");
+  assert.equal(res.findings[1]!.severity, "low");
+  assert.equal(res.findings[1]!.description, "HttpOnly helps against XSS.");
+});
+
 test("findings: oversized evidence is capped and not duplicated at the top level", () => {
   const dir = mkdtempSync(join(tmpdir(), "vapt-cap-"));
   const file = join(dir, "findings.json");
