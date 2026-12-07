@@ -159,7 +159,7 @@ test("sarif import: loadFindings auto-detects SARIF, resolves against a base dir
 
   assert.deepEqual(
     fromSarif(SEMGREP, { baseDir: "/repo" }).map((f: any) => f.target),
-    ["/repo/src/app.js", "/repo/src/b.js"],
+    [resolve("/repo", "src/app.js"), resolve("/repo", "src/b.js")],
   );
 });
 
