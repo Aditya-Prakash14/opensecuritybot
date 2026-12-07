@@ -22,6 +22,12 @@ export function url(p = "/") {
   return `${base}${path}`;
 }
 
+/** Absolute canonical URL for a site path: SITE_ORIGIN when set, the deployed site otherwise. */
+export function canonical(p = "/") {
+  const origin = (ORIGIN || "https://opensecuritybot.vercel.app").replace(/\/+$/, "");
+  return `${origin}${url(p)}`;
+}
+
 export const SITE = {
   name: "opensecuritybot",
   command: "vapt",
@@ -225,6 +231,30 @@ export function layout({ title = "", description = "", path = "/", body = "", to
   const metaDescription = description || SITE.description;
   const content = home ? unwrapMain(body) : docsShell({ title: title || SITE.name, body, toc, prev, next, activeKey: key });
 
+  // Structured data: the tool on the landing page, the article on docs pages.
+  const structuredData = home
+    ? {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: SITE.name,
+        description: SITE.description,
+        url: canonical("/"),
+        applicationCategory: "SecurityApplication",
+        operatingSystem: "macOS, Linux, Windows",
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        codeRepository: SITE.repoUrl,
+        license: SITE.license,
+      }
+    : {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        headline: title || SITE.name,
+        description: metaDescription,
+        url: canonical(path),
+        isPartOf: { "@type": "WebSite", name: SITE.name, url: canonical("/") },
+      };
+  const jsonLd = JSON.stringify(structuredData).replace(/</g, "\\u003c");
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -236,12 +266,13 @@ export function layout({ title = "", description = "", path = "/", body = "", to
   <meta property="og:type" content="website" />
   <meta property="og:title" content="${esc(heading)}" />
   <meta property="og:description" content="${esc(metaDescription)}" />
-  <meta property="og:image" content="${ORIGIN}${url("/og.svg")}" />
+  <meta property="og:image" content="${canonical("/og.svg")}" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="${url("/favicon.svg")}" type="image/svg+xml" />
   <link rel="stylesheet" href="${url("/assets/theme.css")}" />
   <script defer src="${url("/assets/app.js")}"></script>
   <title>${esc(heading)}</title>
+  <script type="application/ld+json">${jsonLd}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
