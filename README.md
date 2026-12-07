@@ -167,9 +167,9 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt setup` | provider/API-key/model wizard → `~/.config/vapt/config.json` |
 | `vapt init [-d <dir>]` | scaffold a workspace: `scope.json`, `cve-cache/`, `report/` |
 | `vapt workspace [list\|create\|use\|current]` | multi-engagement workspace management |
-| `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json\|--sarif] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`; `--sarif` emits SARIF 2.1.0) |
-| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json\|--sarif] [-q]` | compile full VAPT report (Markdown + HTML, or SARIF) |
-| `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [-q]` | compare baseline vs re-test findings (JSON/JSONL/ZAP/SARIF, remediation delta verification) |
+| `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json\|--sarif] [--fail-on <severity>] [--fail-on-unverified] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`; `--sarif` emits SARIF 2.1.0; policy flags exit `2`) |
+| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json\|--sarif] [--fail-on <severity>] [--fail-on-unverified] [-q]` | compile full VAPT report (Markdown + HTML, or SARIF) |
+| `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [--fail-on <severity>] [--fail-on-new <severity>] [-q]` | compare baseline vs re-test findings (JSON/JSONL/ZAP/SARIF, remediation delta verification, policy gate) |
 | `vapt skills [--dir <dir>]` | list the reviewed scan skills and the audit knowledge packs |
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
 | `vapt audit <path> [-t <target>] [-k <packs>] [-o <dir>] [--ledger <path>] [--max-bytes <n>] [--chunk-bytes <n>] [-q]` | audit local source code against the reviewed attack classes and write candidate findings |
@@ -336,7 +336,22 @@ vapt report -f findings.json -s scope.json -c cve-cache/ -o report/
 
 **Output contract** — chrome (plan, skips, warnings, spinners, progress) goes to **stderr**;
 data (markdown, JSON, SARIF, listings) goes to **stdout**, so `--json` and `--sarif` are
-always pipe-safe. Exit code is `1` if any finding failed; partial results are still emitted.
+always pipe-safe. Exit codes: `0` ok, `1` processing failure (partial results are still
+emitted), `2` policy violation.
+
+Policy gates turn triage into a CI decision:
+
+```sh
+vapt triage -f findings.json -s scope.json --sarif --fail-on high > vapt.sarif   # exit 2 on high/critical
+vapt report -f findings.json -s scope.json --fail-on-unverified                  # exit 2 if triage needs a human
+vapt diff -b before.json -c after.json --fail-on-new high                        # exit 2 on regressions only
+```
+
+`--fail-on` uses the triage-adjusted severity when a triage result exists (a triaged
+false-positive downgrade is respected) and the scanner severity otherwise. A processing
+failure still exits `1`: an incomplete run cannot make a trustworthy policy decision. The
+`policy: …` line goes to stderr and is never hidden by `-q`. Policy flags on `triage` print
+the structured triage cards (or JSON/SARIF when requested) instead of the streamed long form.
 
 SARIF export keeps one rule per template/tool, maps triage-adjusted severity to
 `error`/`warning`/`note`, and writes a stable `partialFingerprints` hash per finding so
@@ -460,7 +475,7 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 ## Tests
 
 ```sh
-npm test        # 111 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
+npm test        # 114 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
                 # auto-fetch, verify, findings parsing/dedup/evidence capping, report + HTML,
                 # retry/timeout (incl. stalled streams), prompt-data escaping, streaming, config,
                 # diff (fail-closed scope), Anthropic messages, workspace, scan skills,

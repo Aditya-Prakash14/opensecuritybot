@@ -128,11 +128,11 @@ spike itself.
 
 ### 3. Policy gate (CI exit codes)
 
-- [ ] Flags on `triage` / `report` / `diff`: `--fail-on <severity>`,
+- [x] Flags on `triage` / `report` / `diff`: `--fail-on <severity>`,
       `--fail-on-new <severity>` (diff), `--fail-on-unverified`
-- [ ] Exit contract: `0` ok, `1` processing failure (today's behavior), `2` policy violation
-- [ ] Tests: each flag, combinations, `-q` quiet mode, no-findings edge
-- [ ] Docs: "Output contract" section in README + cli-reference
+- [x] Exit contract: `0` ok, `1` processing failure (today's behavior), `2` policy violation
+- [x] Tests: each flag, combinations, `-q` quiet mode, no-findings edge
+- [x] Docs: "Output contract" section in README + cli-reference
 
 ### 4. GitHub Action
 

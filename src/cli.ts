@@ -9,6 +9,7 @@ import { compareFindings, printDiffSummary, renderDiffHtml, renderDiffMarkdown }
 import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
 import { llmIdentity } from "./llm.js";
+import { EXIT_POLICY, failOnViolations, unverifiedViolations } from "./policy.js";
 import { buildReport, PROMPT_SHA, renderReportHtml, saveReport, saveReportHtml, TRIAGE_CONCURRENCY, triageMemo } from "./report.js";
 import { runSkill } from "./runner.js";
 import { toSarif } from "./sarif.js";
@@ -18,7 +19,7 @@ import { ensureConfigured, runSetup } from "./setup.js";
 import { getSkill, loadSkills, skillApplies } from "./skills.js";
 import { sortBySeverity, type TriageCtx, triageFindingMarkdownStream } from "./triage.js";
 import type { CveEntry, Finding, Scope, TriageResult } from "./types.js";
-import { bold, coral, cyan, dim, findingHeader, green, red, spinner, streamMarkdown, truncate, yellow } from "./ui.js";
+import { bold, coral, cyan, dim, findingHeader, formatTriageResult, green, red, spinner, streamMarkdown, truncate, yellow } from "./ui.js";
 import { VERSION } from "./version.js";
 import { createWorkspace, getActiveWorkspace, listWorkspaces, resolveWorkspacePath, setActiveWorkspace } from "./workspace.js";
 
@@ -63,6 +64,13 @@ async function prepare(findingPath: string | string[], scopePath: string, cacheD
   await markKnownExploited(cveIds, cache, resolvedCache, log);
 
   return { scope, findings: sortBySeverity(inScope), cache };
+}
+
+/** Policy violations print even under `-q` (the exit code must never be a silent surprise). A processing failure wins over a policy failure. */
+function applyPolicy(label: string, violations: string[]): void {
+  if (violations.length === 0) return;
+  console.error(red(`policy: ${label}: ${violations.join(", ")}`));
+  if (process.exitCode !== 1) process.exitCode = EXIT_POLICY;
 }
 
 const program = new Command();
@@ -141,6 +149,8 @@ program
   .option("--id <findingId>", "triage only one finding by id")
   .option("--json", "emit structured JSON instead of markdown")
   .option("--sarif", "emit SARIF 2.1.0 instead of markdown (GitHub code scanning, CI)")
+  .option("--fail-on <severity>", "exit 2 when any finding is at/above this severity (triage-adjusted); emits structured triage")
+  .option("--fail-on-unverified", "exit 2 when triage flags a finding for manual review; emits structured triage")
   .option("-q, --quiet", "suppress progress messages on stderr")
   .action(
     async (opts: {
@@ -151,6 +161,8 @@ program
       id?: string;
       json?: boolean;
       sarif?: boolean;
+      failOn?: string;
+      failOnUnverified?: boolean;
       quiet?: boolean;
     }) => {
       await ensureConfigured();
@@ -166,7 +178,8 @@ program
       const ctx: TriageCtx = { scope, cache };
       const results: TriageResult[] = [];
       let failed = 0;
-      if (opts.json || opts.sarif) {
+      const policyRequested = opts.failOn !== undefined || opts.failOnUnverified === true;
+      if (opts.json || opts.sarif || policyRequested) {
         // Concurrent like report(); results keep severity order and failures are reported individually.
         const out: (TriageResult | null)[] = new Array(queue.length).fill(null);
         const failedIds: string[] = [];
@@ -204,8 +217,10 @@ program
             { failures: failedIds },
           );
           process.stdout.write(`${JSON.stringify(sarif, null, 2)}\n`);
-        } else {
+        } else if (opts.json) {
           process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
+        } else {
+          for (const r of results) process.stdout.write(`${formatTriageResult(r)}\n`);
         }
       } else {
         for (const [i, f] of queue.entries()) {
@@ -226,6 +241,8 @@ program
         console.error(red(`${failed}/${queue.length} finding(s) failed`));
         process.exitCode = 1;
       }
+      if (opts.failOn !== undefined) applyPolicy(`fail-on ${opts.failOn}`, failOnViolations(queue, results, opts.failOn));
+      if (opts.failOnUnverified) applyPolicy("fail-on-unverified", unverifiedViolations(results));
     },
   );
 
@@ -239,6 +256,8 @@ program
   .option("--html", "save standalone HTML report in addition to markdown")
   .option("--json", "emit structured JSON payload to stdout instead of markdown")
   .option("--sarif", "emit SARIF 2.1.0 to stdout instead of markdown (files are still saved)")
+  .option("--fail-on <severity>", "exit 2 when any finding is at/above this severity (triage-adjusted)")
+  .option("--fail-on-unverified", "exit 2 when triage flags a finding for manual review")
   .option("-q, --quiet", "suppress progress messages on stderr")
   .action(
     async (opts: {
@@ -249,6 +268,8 @@ program
       html?: boolean;
       json?: boolean;
       sarif?: boolean;
+      failOn?: string;
+      failOnUnverified?: boolean;
       quiet?: boolean;
     }) => {
       await ensureConfigured();
@@ -296,6 +317,8 @@ program
         process.exitCode = 1;
       }
       if (saveFailed) process.exitCode = 1;
+      if (opts.failOn !== undefined) applyPolicy(`fail-on ${opts.failOn}`, failOnViolations(findings, outcome.triages, opts.failOn));
+      if (opts.failOnUnverified) applyPolicy("fail-on-unverified", unverifiedViolations(outcome.triages));
     },
   );
 
@@ -467,9 +490,21 @@ program
   .option("-o, --out <path>", "save remediation delta report to file (Markdown or HTML)")
   .option("--html", "format report as standalone HTML")
   .option("--json", "emit structured diff JSON to stdout")
+  .option("--fail-on <severity>", "exit 2 when any current finding is at/above this severity")
+  .option("--fail-on-new <severity>", "exit 2 when a newly introduced finding is at/above this severity")
   .option("-q, --quiet", "suppress progress messages and console summary")
   .action(
-    async (opts: { baseline: string; current: string; scope?: string; out?: string; html?: boolean; json?: boolean; quiet?: boolean }) => {
+    async (opts: {
+      baseline: string;
+      current: string;
+      scope?: string;
+      out?: string;
+      html?: boolean;
+      json?: boolean;
+      failOn?: string;
+      failOnNew?: string;
+      quiet?: boolean;
+    }) => {
       opts.baseline = resolveWorkspacePath(opts.baseline);
       opts.current = resolveWorkspacePath(opts.current);
       let baselineFindings = loadFindings(opts.baseline).findings;
@@ -484,6 +519,8 @@ program
       }
 
       const diff = compareFindings(baselineFindings, currentFindings);
+      if (opts.failOn !== undefined) applyPolicy(`fail-on ${opts.failOn}`, failOnViolations(currentFindings, [], opts.failOn));
+      if (opts.failOnNew !== undefined) applyPolicy(`fail-on-new ${opts.failOnNew}`, failOnViolations(diff.new, [], opts.failOnNew));
 
       if (opts.json) {
         process.stdout.write(`${JSON.stringify(diff, null, 2)}\n`);
