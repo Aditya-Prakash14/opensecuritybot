@@ -65,6 +65,7 @@ test("sarif: export carries rules, triage properties, locations and stable finge
       tool: "code-audit",
       raw: { file: "src/a.ts", line: 42 },
     },
+    { id: "F-4", target: "10.10.0.55:6379", title: "Redis reachable", severity: "high", tool: "nmap" },
   ];
   const sarif = toSarif(findings, [RESULT], PROVENANCE, { failures: ["F-9: timeout"] });
   const run = sarif.runs[0]!;
@@ -75,9 +76,9 @@ test("sarif: export carries rules, triage properties, locations and stable finge
   assert.equal(run.tool.driver.semanticVersion, "0.5.2");
   assert.deepEqual(
     run.tool.driver.rules.map((r) => r.id),
-    ["exposed-panel", "headers", "code-audit"],
+    ["exposed-panel", "headers", "code-audit", "nmap"],
   );
-  assert.equal(run.results.length, 3);
+  assert.equal(run.results.length, 4);
   assert.equal(run.results[0]!.level, "error", "triage adjusted severity wins over the scanner severity");
   assert.equal(run.results[1]!.level, "note");
   assert.deepEqual(run.results[0]!.properties, {
@@ -92,12 +93,12 @@ test("sarif: export carries rules, triage properties, locations and stable finge
     flaggedForManualReview: false,
   });
   assert.ok(run.results[0]!.locations[0]!.logicalLocations);
-  assert.equal(
-    (run.results[0]!.locations[0]!.physicalLocation as { artifactLocation: { uri: string } }).artifactLocation.uri,
-    "https://app.example.com/admin",
-    "code scanning requires a physical location: network targets anchor on the URL itself",
-  );
-  assert.equal((run.results[2]!.locations[0]!.physicalLocation as { artifactLocation: { uri: string } }).artifactLocation.uri, "src/a.ts");
+  const uriOf = (i: number): string =>
+    (run.results[i]!.locations[0]!.physicalLocation as { artifactLocation: { uri: string } }).artifactLocation.uri;
+  assert.equal(uriOf(0), "app.example.com/admin", "code scanning needs a repo-relative path, not the https URL");
+  assert.equal(uriOf(1), "app.example.com/login");
+  assert.equal(uriOf(3), "10.10.0.55", "host:port targets anchor on the bare host");
+  assert.equal(uriOf(2), "src/a.ts");
   assert.equal((run.results[2]!.locations[0]!.physicalLocation as { region: { startLine: number } }).region.startLine, 42);
   assert.equal(run.invocations[0]!.executionSuccessful, false);
   assert.match(run.invocations[0]!.toolExecutionNotifications[0]!.message.text, /F-9/);

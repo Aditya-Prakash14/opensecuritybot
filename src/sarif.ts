@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { findingSignature, severityRank } from "./findings.js";
-import { isPathLike } from "./scope-guard.js";
+import { hostOf, isPathLike } from "./scope-guard.js";
 import type { Finding, TriageResult } from "./types.js";
 
 /**
@@ -91,12 +91,29 @@ function locationOf(f: Finding): Record<string, unknown> {
       },
     };
   }
-  // Code scanning requires a physical location on every result: network findings are
-  // anchored on the target URI itself (the ZAP convention) and kept as a logical location.
+  // Code scanning requires a location on every result but rejects foreign URI schemes
+  // ("https did not match the checkout scheme file"), so network findings anchor on a
+  // repo-relative path derived from the target; the URL stays readable in logicalLocations.
   return {
-    physicalLocation: { artifactLocation: { uri: encodeURI(f.target) } },
+    physicalLocation: { artifactLocation: { uri: networkAnchor(f.target) } },
     logicalLocations: [{ fullyQualifiedName: f.target, kind: "resource" }],
   };
+}
+
+/** `https://app.example.com:8443/admin?x=1` → `app.example.com/admin` (no scheme, port or query). */
+function networkAnchor(target: string): string {
+  let host: string;
+  let path: string;
+  try {
+    const url = new URL(target);
+    host = url.hostname;
+    path = url.pathname;
+  } catch {
+    host = hostOf(target);
+    path = "";
+  }
+  const segments = [host, ...path.split("/")].filter((s) => s.length > 0);
+  return segments.map(encodeURIComponent).join("/") || "target";
 }
 
 function resultProperties(f: Finding, triage?: TriageResult): Record<string, unknown> {
