@@ -240,6 +240,27 @@ vapt workspace use acme
 vapt workspace current
 ```
 
+## vapt completions
+
+```sh
+vapt completions <shell>
+```
+
+| Argument | Values |
+| --- | --- |
+| `<shell>` | `bash`, `zsh` or `fish` |
+
+Prints a completion script to stdout. Commands and flags complete everywhere; flags that take a path also complete files.
+
+```sh
+# bash
+vapt completions bash | sudo tee /etc/bash_completion.d/vapt >/dev/null   # or source it
+# zsh — the file must be named _vapt
+vapt completions zsh > "${fpath[1]}/_vapt"
+# fish
+vapt completions fish > ~/.config/fish/completions/vapt.fish
+```
+
 ## Environment variables
 
 Environment variables take precedence over the config file. A `.env` in the current working directory is loaded only when `VAPT_LOAD_DOTENV=1` is exported.
