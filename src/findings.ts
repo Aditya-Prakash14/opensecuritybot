@@ -94,6 +94,42 @@ function parseTrivy(data: any): unknown[] | undefined {
   return out;
 }
 
+/**
+ * `ffuf -of json` content-discovery output. Every hit becomes an informational finding on the
+ * URL; the fuzzed input and response metrics ride along as triage context.
+ */
+function parseFfuf(data: any): unknown[] | undefined {
+  if (!data || typeof data !== "object" || typeof data.commandline !== "string" || !Array.isArray(data.results)) return undefined;
+  const out: unknown[] = [];
+  for (const r of data.results) {
+    if (!r || typeof r !== "object") continue;
+    const url = typeof r.url === "string" && r.url.trim() ? r.url.trim() : undefined;
+    if (!url) continue;
+    const status = r.status === undefined || r.status === null ? "?" : String(r.status);
+    const length = r.length === undefined || r.length === null ? "?" : String(r.length);
+    const input =
+      r.input && typeof r.input === "object"
+        ? Object.entries(r.input as Record<string, unknown>)
+            .map(([k, v]) => `${k}=${v}`)
+            .join(", ")
+        : "";
+    const type = typeof r["content-type"] === "string" && r["content-type"].trim() ? r["content-type"].trim() : "";
+    out.push({
+      target: url,
+      title: `HTTP ${status} (${length} bytes)${type ? ` · ${type}` : ""}`,
+      severity: "info",
+      tool: "ffuf",
+      ...(input ? { description: `Content discovery hit — ${input}` } : {}),
+      status: r.status,
+      length: r.length,
+      words: r.words,
+      lines: r.lines,
+      raw: r,
+    });
+  }
+  return out;
+}
+
 function parseRawFindingsData(content: string, path: string): unknown[] {
   let data: unknown;
   try {
@@ -135,6 +171,12 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
     if (trivy.length === 0) throw new Error(`${path}: Trivy report has no vulnerabilities or failed misconfigurations`);
     return trivy;
   }
+  // Auto-detect ffuf JSON (`ffuf -of json`)
+  const ffuf = parseFfuf(data);
+  if (ffuf) {
+    if (ffuf.length === 0) throw new Error(`${path}: ffuf output has no results`);
+    return ffuf;
+  }
   if (Array.isArray((data as any)?.findings)) return (data as any).findings;
   // Auto-detect OWASP ZAP JSON export
   if (Array.isArray((data as any)?.site)) {
@@ -149,7 +191,9 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
     }
     if (zapAlerts.length > 0) return zapAlerts;
   }
-  throw new Error(`${path}: expected a non-empty array, { "findings": [...] }, a SARIF 2.1.0 log or a Trivy JSON report`);
+  throw new Error(
+    `${path}: expected a non-empty array, { "findings": [...] }, a SARIF 2.1.0 log or a supported scanner export (ZAP, Trivy, ffuf)`,
+  );
 }
 
 const KEEP_KEYS = ["title", "description", "severity", "tool", "cve", "template_id", "template-id"];
