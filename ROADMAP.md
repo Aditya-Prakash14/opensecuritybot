@@ -145,8 +145,8 @@ spike itself.
 
 ### 5. Docker image
 
-- [ ] Multi-stage `Dockerfile` (node:22-alpine, non-root, OCI labels)
-- [ ] `publish.yml`: build + push `ghcr.io/aditya-prakash14/opensecuritybot` with
+- [x] Multi-stage `Dockerfile` (node:22-alpine, non-root, OCI labels)
+- [x] `publish.yml`: build + push `ghcr.io/aditya-prakash14/opensecuritybot` with
       `vX.Y.Z` + `latest` tags, provenance attestation
 - [ ] README quickstart: `docker run --rm ghcr.io/... vapt skills`
 
