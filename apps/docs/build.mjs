@@ -329,7 +329,9 @@ async function build() {
   await writeFile(join(DIST, ".nojekyll"), "");
 
   // Sitemap + robots for crawlers. Absolute URLs follow SITE_ORIGIN/SITE_BASE, like the pages do.
-  const sitemapEntries = ["/", ...DOCS.map((doc) => `/docs/${doc.slug}/`)].map((route) => `  <url><loc>${canonical(route)}</loc></url>`).join("\n");
+  const sitemapEntries = ["/", ...DOCS.map((doc) => `/docs/${doc.slug}/`)]
+    .map((route) => `  <url><loc>${canonical(route)}</loc></url>`)
+    .join("\n");
   await writeFile(
     join(DIST, "sitemap.xml"),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapEntries}\n</urlset>\n`,
