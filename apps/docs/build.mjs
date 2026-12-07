@@ -15,7 +15,7 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DOCS, landing, layout, ORIGIN, SITE, url } from "./src/layout.mjs";
+import { canonical, DOCS, landing, layout, SITE, url } from "./src/layout.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..");
@@ -23,9 +23,6 @@ const CONTENT_DIR = join(HERE, "content");
 const PUBLIC_DIR = join(HERE, "public");
 const SRC_DIR = join(HERE, "src");
 const DIST = join(HERE, "dist");
-
-/** Absolute origin for sitemap entries: SITE_ORIGIN when exported, the deployed site otherwise. */
-const CANONICAL = (ORIGIN || "https://opensecuritybot.vercel.app").replace(/\/+$/, "");
 
 // Fail loudly if layout.mjs stops exporting what this build imports.
 for (const [name, value] of Object.entries({ layout, landing, DOCS, url, SITE })) {
@@ -332,14 +329,12 @@ async function build() {
   await writeFile(join(DIST, ".nojekyll"), "");
 
   // Sitemap + robots for crawlers. Absolute URLs follow SITE_ORIGIN/SITE_BASE, like the pages do.
-  const sitemapEntries = ["/", ...DOCS.map((doc) => `/docs/${doc.slug}/`)]
-    .map((route) => `  <url><loc>${CANONICAL}${url(route)}</loc></url>`)
-    .join("\n");
+  const sitemapEntries = ["/", ...DOCS.map((doc) => `/docs/${doc.slug}/`)].map((route) => `  <url><loc>${canonical(route)}</loc></url>`).join("\n");
   await writeFile(
     join(DIST, "sitemap.xml"),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapEntries}\n</urlset>\n`,
   );
-  await writeFile(join(DIST, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${CANONICAL}${url("/sitemap.xml")}\n`);
+  await writeFile(join(DIST, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${canonical("/sitemap.xml")}\n`);
 
   console.log(`built ${routes.length} routes into ${DIST}`);
 }
