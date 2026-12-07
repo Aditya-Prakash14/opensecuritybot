@@ -478,7 +478,8 @@ npm run docs:build    # static output in apps/docs/dist/
 
 Sources: `apps/docs/content/*.md` for guides, `src/theme.css` + `src/layout.mjs` for the
 chrome, and `build.mjs` for the Markdown renderer. `SECURITY.md` and `CHANGELOG.md` are
-rendered from the repo root so they cannot drift. GitHub Pages deploys on every push to
+rendered from the repo root so they cannot drift. The build also emits `sitemap.xml` (absolute
+canonical URLs, `SITE_ORIGIN`-aware) and `robots.txt`. GitHub Pages deploys on every push to
 `main` that touches the site (`.github/workflows/pages.yml`).
 
 ## Architecture
