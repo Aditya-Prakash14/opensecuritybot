@@ -740,6 +740,28 @@ test("diff: compareFindings calculates resolved, persistent, and new findings", 
   assert.ok(html.includes("ACME Corp"));
 });
 
+test("diff: duplicate findings count once, keeping the highest severity", () => {
+  // Overlapping exports (or repeated files) must not double-count findings.
+  const baseline: Finding[] = [
+    { id: "B-1", target: "https://example.com/api", title: "SQL Injection", severity: "low" },
+    { id: "B-2", target: "https://example.com/api/", title: "SQL Injection", severity: "high" },
+  ];
+  const current: Finding[] = [{ id: "C-1", target: "https://example.com/api", title: "SQL Injection", severity: "medium" }];
+
+  const diff = compareFindings(baseline, current);
+  assert.equal(diff.baselineTotal, 1);
+  assert.equal(diff.currentTotal, 1);
+  assert.equal(diff.persistent.length, 1);
+  assert.equal(diff.persistent[0]!.previousSeverity, "high", "highest severity kept");
+  assert.equal(diff.resolved.length, 0);
+  assert.equal(diff.new.length, 0);
+
+  const resolved = compareFindings(baseline, []);
+  assert.equal(resolved.baselineTotal, 1);
+  assert.equal(resolved.resolved.length, 1);
+  assert.equal(resolved.remediationRate, 100);
+});
+
 test("diff: cli command executes and emits structured json", () => {
   const dir = mkdtempSync(join(tmpdir(), "vapt-diff-"));
   const bPath = join(dir, "baseline.json");

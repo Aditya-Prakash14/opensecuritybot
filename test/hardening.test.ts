@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -7,9 +7,9 @@ import { dataTag, redactSecrets } from "../src/agent-prompt.js";
 import { loadCveCache, markKnownExploited } from "../src/cve-cache.js";
 import { loadFindings } from "../src/findings.js";
 import { chat, chatStream } from "../src/llm.js";
-import { buildReport, triageMemo } from "../src/report.js";
+import { buildReport, markdownToHtml, triageMemo } from "../src/report.js";
 import { assertScanWindow, isInScope, loadScope, scopeEntries } from "../src/scope-guard.js";
-import { parseSessionState } from "../src/session.js";
+import { parseSessionState, writeSessionState } from "../src/session.js";
 import type { Finding, TriageResult } from "../src/types.js";
 import { crossCheckCves } from "../src/verify.js";
 
@@ -241,4 +241,50 @@ test("kev: cached CVE entries are flagged from a local catalog", async () => {
     delete process.env.VAPT_KEV;
   }
   assert.deepEqual(sparse.get("CVE-2024-3094"), { id: "CVE-2024-3094", references: [], kev: true });
+});
+
+test("session: saved state is written owner-only (0600)", { skip: process.platform === "win32" }, () => {
+  const dir = tmp();
+  const file = join(dir, "session-state.json");
+  writeFileSync(file, "{}", { mode: 0o644 }); // an existing file must be tightened too
+  writeSessionState(file, { savedAt: "2026-12-07T00:00:00.000Z", results: [], history: [] });
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).savedAt, "2026-12-07T00:00:00.000Z");
+});
+
+test("report: triage cache is written owner-only (0600)", { skip: process.platform === "win32" }, async (t) => {
+  process.env.VAPT_LLM_MODEL = "stub";
+  const orig = globalThis.fetch;
+  t.after(() => (globalThis.fetch = orig));
+  globalThis.fetch = replyWith(JSON.stringify(RESULT));
+
+  const file = join(tmp(), "triage-cache.json");
+  const memo = triageMemo(file, "stub");
+  await memo.triage({ id: "F-1", target: "https://app.example.com" }, { scope: { targets: ["example.com"] }, cache: new Map() });
+  memo.save();
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+});
+
+test("report: markdownToHtml keeps code literal (fences and spans are not rewritten)", () => {
+  const md = [
+    "```sh",
+    "# not a heading",
+    "x ** 2 ** y",
+    "- not-a-list",
+    "---",
+    "`not inline`",
+    "```",
+    "",
+    "**bold outside** and `inline *code*`",
+  ].join("\n");
+  const html = markdownToHtml(md);
+  const pre = /<pre><code class="language-sh">([\s\S]*?)<\/code><\/pre>/.exec(html);
+  assert.ok(pre, "the fence renders as pre/code");
+  assert.equal(pre[1], "# not a heading\nx ** 2 ** y\n- not-a-list\n---\n`not inline`");
+  assert.ok(!html.includes("<h1>"), "a code comment must not become a heading");
+  assert.ok(!html.includes("<li>"), "a code dash must not become a list item");
+  assert.ok(!html.includes("<hr/>"), "code dashes must not become a rule");
+  assert.ok(!html.includes("<em>"), "inline code keeps its asterisks");
+  assert.ok(html.includes("<strong>bold outside</strong>"), "formatting outside the fence still works");
+  assert.ok(html.includes("<code>inline *code*</code>"), "inline code stays literal too");
 });

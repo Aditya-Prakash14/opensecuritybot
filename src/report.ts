@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DATA_RULE, dataTag, SYSTEM_PROMPT } from "./agent-prompt.js";
 import { findCveIds } from "./cve-cache.js";
@@ -102,7 +102,8 @@ export function triageMemo(path: string | undefined, model = llmIdentity().model
       if (!path) return;
       try {
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, `${JSON.stringify(memo, null, 2)}\n`);
+        writeFileSync(path, `${JSON.stringify(memo, null, 2)}\n`, { mode: 0o600 });
+        chmodSync(path, 0o600); // triage results are sensitive; never inherit a looser mode
       } catch (e) {
         log?.(`warn: could not save triage cache (${(e as Error).message})`);
       }
@@ -207,13 +208,17 @@ async function synthesize(
 
 /** Simple markdown-to-HTML converter with zero external dependencies. */
 export function markdownToHtml(md: string): string {
-  let html = md.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  let html = escapeHtml(md);
 
-  html = html.replace(/```([a-z0-9_-]*)\n([\s\S]*?)```/g, (_m, lang, code) => {
-    return `<pre><code class="language-${lang}">${code.trim()}</code></pre>`;
-  });
+  // Code is literal: stash fences and spans so no rule below rewrites their content
+  // (a `# comment` in a code sample must stay a comment, not become a heading).
+  const literals: string[] = [];
+  const stash = (rendered: string): string => `\u0000L${literals.push(rendered) - 1}\u0000`;
 
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+  html = html.replace(/```([a-z0-9_-]*)\n([\s\S]*?)```/g, (_m, lang, code) =>
+    stash(`<pre><code class="language-${lang}">${code.trim()}</code></pre>`),
+  );
+  html = html.replace(/`([^`]+)`/g, (_m, code: string) => stash(`<code>${code}</code>`));
   html = html.replace(/^#### (.*$)/gim, "<h4>$1</h4>");
   html = html.replace(/^### (.*$)/gim, "<h3>$1</h3>");
   html = html.replace(/^## (.*$)/gim, "<h2>$1</h2>");
@@ -250,6 +255,8 @@ export function markdownToHtml(md: string): string {
 
   html = html.replace(/^[-*] (.*$)/gim, "<li>$1</li>");
   html = html.replace(/((?:<li>.*<\/li>\s*)+)/gim, "<ul>$1</ul>");
+
+  for (const [i, rendered] of literals.entries()) html = html.split(`\u0000L${i}\u0000`).join(rendered);
 
   const blocks = html.split(/\n{2,}/);
   html = blocks
