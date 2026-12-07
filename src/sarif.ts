@@ -76,7 +76,7 @@ function ruleIdOf(f: Finding): string {
   return id?.trim() ?? "VAPT";
 }
 
-/** Audit findings carry the exact source location; scoped paths become file URIs, URLs stay logical. */
+/** Audit findings carry the exact source location; scoped paths become file URIs. */
 function locationOf(f: Finding): Record<string, unknown> {
   const raw = f.raw && typeof f.raw === "object" && !Array.isArray(f.raw) ? (f.raw as Record<string, unknown>) : undefined;
   const file = typeof raw?.file === "string" && raw.file.trim() ? raw.file.trim() : undefined;
@@ -91,7 +91,12 @@ function locationOf(f: Finding): Record<string, unknown> {
       },
     };
   }
-  return { logicalLocations: [{ fullyQualifiedName: f.target, kind: "resource" }] };
+  // Code scanning requires a physical location on every result: network findings are
+  // anchored on the target URI itself (the ZAP convention) and kept as a logical location.
+  return {
+    physicalLocation: { artifactLocation: { uri: encodeURI(f.target) } },
+    logicalLocations: [{ fullyQualifiedName: f.target, kind: "resource" }],
+  };
 }
 
 function resultProperties(f: Finding, triage?: TriageResult): Record<string, unknown> {
