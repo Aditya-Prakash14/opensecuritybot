@@ -1,0 +1,57 @@
+name: Action dogfood
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+  security-events: write # upload-sarif
+
+concurrency:
+  group: dogfood-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    name: run the composite action against examples/
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'dogfood-action'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - run: npm ci
+      - run: npm run build
+      # Install this checkout locally so the action prefers it over the npm release.
+      - run: |
+          npm pack --silent
+          npm install --no-save ./opensecuritybot-*.tgz
+
+      - name: Start stub LLM
+        run: |
+          node .github/scripts/stub-llm.mjs &
+          for _ in {1..40}; do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then exit 0; fi
+            sleep 0.25
+          done
+          echo "stub LLM did not start" >&2
+          exit 1
+
+      - name: Run the action
+        uses: ./
+        env:
+          VAPT_LLM_BASE_URL: http://127.0.0.1:8787/v1
+          VAPT_LLM_MODEL: stub
+          VAPT_LLM_API_KEY: ""
+          VAPT_KEV: "0"
+          VAPT_NVD_MAX: "0"
+        with:
+          findings: examples/findings.json
+          scope: examples/scope.json
+          fail-on: "" # synthetic examples; keep the dogfood run green
+          sarif: "true"

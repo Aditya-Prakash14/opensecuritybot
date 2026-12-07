@@ -40,6 +40,7 @@ export const DOCS = [
   { slug: "code-audit", title: "Code audit", section: "Guides", description: "Audit source code with reviewed attack-class knowledge." },
   { slug: "verification", title: "Verification", section: "Guides", description: "How triage output is checked before you trust it." },
   { slug: "reports", title: "Reports", section: "Guides", description: "From findings to a client-ready VAPT report." },
+  { slug: "ci", title: "CI (GitHub Actions)", section: "Guides", description: "Triage, gate and upload SARIF in GitHub Actions." },
   { slug: "cli-reference", title: "CLI reference", section: "Reference", description: "Every command, flag and environment variable." },
   {
     slug: "agent-integration",
