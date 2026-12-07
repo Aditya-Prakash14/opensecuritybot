@@ -7,7 +7,7 @@ description: How `vapt report` builds sections 1–5, where output lands, and ho
 
 ## Cost and flow
 
-- N findings = N triage calls + 1 synthesis call. Triage runs with up to 4 calls in flight (`TRIAGE_CONCURRENCY`), and results keep severity order. The synthesis call receives all triage results in a single prompt.
+- N findings = N triage calls + 1 synthesis call. Triage runs with up to `VAPT_CONCURRENCY` calls in flight (default 4, capped at 16), and results keep severity order. The synthesis call receives all triage results in a single prompt.
 - The synthesis prompt is told to use the pre-computed triage results as the substance of section 3 and not re-triage.
 - A finding whose triage fails is not dropped silently: it is listed under its severity as "not triaged — processing error", the failure list is printed on stderr, and the exit code is `1`. If every finding fails, no report is produced and the command exits `1`.
 - The `--out` directory is created before any LLM call, so a bad output path costs nothing.

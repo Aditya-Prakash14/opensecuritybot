@@ -11,7 +11,7 @@ import { deduplicateFindings, loadFindings } from "./findings.js";
 import { loadLedger, summarizeLedger, verifyLedger } from "./ledger.js";
 import { llmIdentity } from "./llm.js";
 import { EXIT_POLICY, failOnViolations, unverifiedViolations } from "./policy.js";
-import { buildReport, PROMPT_SHA, renderReportHtml, saveReport, saveReportHtml, TRIAGE_CONCURRENCY, triageMemo } from "./report.js";
+import { buildReport, PROMPT_SHA, renderReportHtml, saveReport, saveReportHtml, triageConcurrency, triageMemo } from "./report.js";
 import { runSkill } from "./runner.js";
 import { toSarif } from "./sarif.js";
 import { assertScanWindow, filterInScope, isInScope, loadScope, scopeEntries } from "./scope-guard.js";
@@ -200,7 +200,7 @@ program
             }
           }
         };
-        await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, queue.length) }, worker));
+        await Promise.all(Array.from({ length: Math.min(triageConcurrency(), queue.length) }, worker));
         memo.save(opts.quiet ? undefined : (m) => console.error(dim(m)));
         results.push(...out.filter((r): r is TriageResult => r !== null));
         if (opts.sarif) {

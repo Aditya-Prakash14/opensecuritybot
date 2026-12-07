@@ -79,7 +79,7 @@ vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--js
 | `-s, --scope <path>` | `./scope.json` | confirmed scope file |
 | `-c, --cache <dir>` | `./cve-cache` | NVD cve-cache directory |
 | `--id <findingId>` | — | triage only this finding (must be in scope) |
-| `--json` | off | emit a structured JSON array instead of markdown; up to 4 calls in flight |
+| `--json` | off | emit a structured JSON array instead of markdown; concurrency follows `VAPT_CONCURRENCY` |
 | `--sarif` | off | emit one SARIF 2.1.0 log instead of markdown (mutually exclusive with `--json`) |
 | `--fail-on <severity>` | off | exit `2` when any finding is at or above this severity, using the triage-adjusted severity |
 | `--fail-on-unverified` | off | exit `2` when triage flags any finding for manual review (unverified CVE, score conflict, bad OWASP id) |
@@ -276,6 +276,7 @@ Environment variables take precedence over the config file. A `.env` in the curr
 | `VAPT_LLM_MAX_TOKENS` | `16000` | Anthropic native requests only; lower it for older Claude models that cap output at 4096 |
 | `VAPT_LLM_RETRY_DELAY_MS` | `2000` | fallback retry wait when the response gives no retry hint; capped at 60000 |
 | `VAPT_CONFIG_DIR` | `~/.config/vapt` | config directory, and parent of the workspaces root |
+| `VAPT_CONCURRENCY` | `4` | triage calls in flight per run; values outside 1–16 fall back/cap |
 | `VAPT_NVD_API_KEY` | — | sent to the NVD API; shortens prefetch waits |
 | `VAPT_NVD_MAX` | `25` | maximum CVEs prefetched per run; `0` disables |
 | `VAPT_NVD_DELAY_MS` | `6000`, or `700` with `VAPT_NVD_API_KEY` | wait between NVD requests |
