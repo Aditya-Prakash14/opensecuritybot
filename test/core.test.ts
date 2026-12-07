@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { dataTag } from "../src/agent-prompt.js";
 import { loadConfig, saveConfig } from "../src/config.js";
@@ -202,6 +202,78 @@ test("findings: parses Nuclei JSONL and OWASP ZAP export format", () => {
   assert.equal(zapRes.findings[0]!.id, "10038");
   assert.equal(zapRes.findings[0]!.target, "https://example.com/test");
   assert.equal(zapRes.findings[0]!.severity, "low");
+});
+
+test("findings: parses Trivy JSON reports (vulnerabilities, failed misconfigurations, images)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-trivy-"));
+  const file = join(dir, "trivy.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      SchemaVersion: 2,
+      ArtifactName: ".",
+      ArtifactType: "filesystem",
+      Results: [
+        {
+          Target: "package-lock.json",
+          Class: "lang-pkgs",
+          Type: "npm",
+          Vulnerabilities: [
+            {
+              VulnerabilityID: "CVE-2024-1234",
+              PkgName: "lodash",
+              InstalledVersion: "4.17.20",
+              FixedVersion: "4.17.21",
+              Severity: "HIGH",
+              Title: "Prototype pollution",
+            },
+            { VulnerabilityID: "CVE-2024-5678", PkgName: "express", InstalledVersion: "4.18.0", Severity: "LOW" },
+          ],
+          Misconfigurations: [
+            { ID: "DS002", Title: "Image user should not be 'root'", Severity: "HIGH", Status: "FAIL", Message: "Specify a non-root user" },
+            { ID: "DS026", Title: "No HEALTHCHECK", Severity: "LOW", Status: "PASS" },
+          ],
+        },
+      ],
+    }),
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 3);
+  const [vuln, lowVuln, misconfig] = res.findings;
+  assert.equal(vuln!.id, "CVE-2024-1234 (lodash)");
+  assert.equal(vuln!.target, resolve(".", "package-lock.json"));
+  assert.equal(vuln!.severity, "high");
+  assert.deepEqual(vuln!.cve, ["CVE-2024-1234"]);
+  assert.match(String(vuln!.description), /Fixed in 4\.17\.21/);
+  assert.equal(lowVuln!.severity, "low");
+  assert.equal(misconfig!.id, "DS002 (package-lock.json)");
+  assert.equal(misconfig!.severity, "high");
+  assert.equal(misconfig!.description, "Specify a non-root user");
+  assert.ok(!JSON.stringify(res.findings).includes("HEALTHCHECK"), "PASS misconfigurations are dropped");
+
+  const image = join(dir, "trivy-image.json");
+  writeFileSync(
+    image,
+    JSON.stringify({
+      SchemaVersion: 2,
+      ArtifactName: "myapp:1.2",
+      ArtifactType: "container_image",
+      Results: [
+        {
+          Target: "myapp:1.2 (alpine 3.19)",
+          Vulnerabilities: [{ VulnerabilityID: "CVE-2024-0001", PkgName: "musl", InstalledVersion: "1.2", Severity: "CRITICAL" }],
+        },
+      ],
+    }),
+  );
+  const [img] = loadFindings(image).findings;
+  assert.equal(img!.target, "myapp:1.2", "container findings key on the image");
+  assert.equal(img!.severity, "critical");
+  assert.match(String(img!.title), /musl 1\.2 \(CVE-2024-0001\)/);
+
+  const clean = join(dir, "clean.json");
+  writeFileSync(clean, JSON.stringify({ SchemaVersion: 2, ArtifactName: ".", ArtifactType: "filesystem", Results: [] }));
+  assert.throws(() => loadFindings(clean), /no vulnerabilities or failed misconfigurations/);
 });
 
 test("findings: oversized evidence is capped and not duplicated at the top level", () => {

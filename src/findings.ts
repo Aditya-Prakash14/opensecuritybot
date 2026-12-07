@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fromSarif, isSarifLog } from "./sarif-import.js";
 import type { Finding } from "./types.js";
 import { stripControl } from "./ui.js";
@@ -25,6 +26,72 @@ function parseZapRisk(risk: unknown): string {
   if (main.includes("low")) return "low";
   if (main.includes("informational") || main.includes("info")) return "info";
   return "low";
+}
+
+/**
+ * `trivy -f json` (vulnerability, misconfiguration and secret scans). Container/VM findings
+ * key on the artifact itself; filesystem and repository scans resolve real paths so scope
+ * entries work like `vapt audit` ones. PASS misconfigurations are dropped — only failures are findings.
+ */
+function parseTrivy(data: any): unknown[] | undefined {
+  if (!data || typeof data !== "object" || typeof data.SchemaVersion !== "number" || !Array.isArray(data.Results)) return undefined;
+  const artifact = typeof data.ArtifactName === "string" && data.ArtifactName.trim() ? data.ArtifactName.trim() : ".";
+  const isImage = data.ArtifactType === "container_image" || data.ArtifactType === "vm_image";
+  const out: unknown[] = [];
+
+  for (const r of data.Results) {
+    if (!r || typeof r !== "object") continue;
+    const resultTarget = typeof r.Target === "string" && r.Target.trim() ? r.Target.trim() : ".";
+    const target = isImage ? artifact : resolve(artifact, resultTarget);
+
+    for (const v of Array.isArray(r.Vulnerabilities) ? r.Vulnerabilities : []) {
+      const cve = typeof v?.VulnerabilityID === "string" && v.VulnerabilityID.trim() ? v.VulnerabilityID.trim() : undefined;
+      const pkg = typeof v?.PkgName === "string" && v.PkgName.trim() ? v.PkgName.trim() : undefined;
+      if (!cve || !pkg) continue;
+      const version = typeof v.InstalledVersion === "string" && v.InstalledVersion.trim() ? v.InstalledVersion.trim() : "";
+      const title = typeof v.Title === "string" && v.Title.trim() ? `${cve}: ${v.Title.trim()}` : `${pkg} ${version} (${cve})`.trim();
+      const description = [
+        typeof v.FixedVersion === "string" && v.FixedVersion.trim() ? `Fixed in ${v.FixedVersion.trim()}.` : "",
+        typeof v.Description === "string" ? v.Description.trim() : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      out.push({
+        id: `${cve} (${pkg})`,
+        target,
+        title,
+        severity: typeof v.Severity === "string" ? v.Severity.toLowerCase() : "info",
+        cve: [cve],
+        template_id: cve,
+        tool: "trivy",
+        ...(description ? { description } : {}),
+        raw: v,
+      });
+    }
+
+    for (const m of Array.isArray(r.Misconfigurations) ? r.Misconfigurations : []) {
+      if (m?.Status && m.Status !== "FAIL") continue;
+      const id = typeof m?.ID === "string" && m.ID.trim() ? m.ID.trim() : undefined;
+      if (!id) continue;
+      const description =
+        typeof m.Message === "string" && m.Message.trim()
+          ? m.Message.trim()
+          : typeof m.Description === "string"
+            ? m.Description.trim()
+            : "";
+      out.push({
+        id: `${id} (${resultTarget})`,
+        target,
+        title: typeof m.Title === "string" && m.Title.trim() ? m.Title.trim() : id,
+        severity: typeof m.Severity === "string" ? m.Severity.toLowerCase() : "info",
+        template_id: id,
+        tool: "trivy",
+        ...(description ? { description } : {}),
+        raw: m,
+      });
+    }
+  }
+  return out;
 }
 
 function parseRawFindingsData(content: string, path: string): unknown[] {
@@ -62,6 +129,12 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
       throw new Error(`${path}: SARIF log has no results with a usable target (physicalLocation or http(s) logical location)`);
     return imported;
   }
+  // Auto-detect Trivy JSON (`trivy -f json`, any scan type)
+  const trivy = parseTrivy(data);
+  if (trivy) {
+    if (trivy.length === 0) throw new Error(`${path}: Trivy report has no vulnerabilities or failed misconfigurations`);
+    return trivy;
+  }
   if (Array.isArray((data as any)?.findings)) return (data as any).findings;
   // Auto-detect OWASP ZAP JSON export
   if (Array.isArray((data as any)?.site)) {
@@ -76,7 +149,7 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
     }
     if (zapAlerts.length > 0) return zapAlerts;
   }
-  throw new Error(`${path}: expected a non-empty array, { "findings": [...] } or a SARIF 2.1.0 log`);
+  throw new Error(`${path}: expected a non-empty array, { "findings": [...] }, a SARIF 2.1.0 log or a Trivy JSON report`);
 }
 
 const KEEP_KEYS = ["title", "description", "severity", "tool", "cve", "template_id", "template-id"];
