@@ -47,6 +47,12 @@ export const DOCS = [
   { slug: "verification", title: "Verification", section: "Guides", description: "How triage output is checked before you trust it." },
   { slug: "reports", title: "Reports", section: "Guides", description: "From findings to a client-ready VAPT report." },
   { slug: "ci", title: "CI (GitHub Actions)", section: "Guides", description: "Triage, gate and upload SARIF in GitHub Actions." },
+  {
+    slug: "sarif-to-vapt-report",
+    title: "From a SARIF log",
+    section: "Guides",
+    description: "Turn any SARIF 2.1.0 log into scope-filtered triage and a report.",
+  },
   { slug: "cli-reference", title: "CLI reference", section: "Reference", description: "Every command, flag and environment variable." },
   {
     slug: "agent-integration",

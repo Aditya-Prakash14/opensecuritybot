@@ -86,5 +86,6 @@ Set `sarif: "false"`; triage streams its Markdown cards to the job log and still
 ```
 
 The equivalent command is `vapt triage -f findings.json -s scope.json --sarif --fail-on high`.
+Reading SARIF from other scanners instead? See [From a SARIF log](../sarif-to-vapt-report/).
 See the [CLI reference](../cli-reference/) for the full exit-code contract and the
 [Reports](../reports/) guide for the human-facing deliverable.
