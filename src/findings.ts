@@ -130,7 +130,68 @@ function parseFfuf(data: any): unknown[] | undefined {
   return out;
 }
 
+/** Decode XML entities, unwrapping CDATA, for Burp/Nessus field values. */
+function decodeXml(value: string): string {
+  const codePoint = (n: number): string => (Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "");
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => codePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_m, dec: string) => codePoint(Number(dec)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/** `High` → `high`, `Information` → `info`; anything unknown stays `info`. */
+function burpSeverity(value: string | undefined): string {
+  const v = (value ?? "").trim().toLowerCase();
+  if (v === "information" || v === "informational") return "info";
+  return v || "info";
+}
+
+/** Burp Suite XML export: flat `<issues><issue>` records with CDATA-bearing fields. */
+function parseBurpXml(content: string): unknown[] {
+  const out: unknown[] = [];
+  for (const match of content.matchAll(/<issue>([\s\S]*?)<\/issue>/g)) {
+    const block = match[1]!;
+    const field = (name: string): string | undefined => {
+      const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(block);
+      const text = m ? decodeXml(m[1]!).trim() : "";
+      return text || undefined;
+    };
+    const host = field("host") ?? "";
+    const path = field("path") ?? "";
+    const location = field("location") ?? "";
+    const target = /^https?:\/\//i.test(location)
+      ? location
+      : `${host.replace(/\/+$/, "")}${path ? (path.startsWith("/") ? path : `/${path}`) : ""}`;
+    if (!target) continue; // no host/location — nothing scoped to look up
+    const detail = field("issueDetail") ?? field("issueBackground");
+    const serial = field("serialNumber");
+    const confidence = field("confidence");
+    out.push({
+      ...(serial ? { id: serial } : {}),
+      target,
+      title: field("name") ?? "Burp issue",
+      severity: burpSeverity(field("severity")),
+      tool: "burp",
+      ...(detail ? { description: detail.length > 2000 ? `${detail.slice(0, 2000)}…` : detail } : {}),
+      ...(confidence ? { confidence } : {}),
+      raw: { host, path, location, serialNumber: serial, confidence, type: field("type") },
+    });
+  }
+  return out;
+}
+
 function parseRawFindingsData(content: string, path: string): unknown[] {
+  // Burp Suite XML export (flat <issues><issue> records)
+  if (/<issues[\s>]/.test(content)) {
+    const issues = parseBurpXml(content);
+    if (issues.length === 0) throw new Error(`${path}: Burp XML export contains no <issue> entries`);
+    return issues;
+  }
   let data: unknown;
   try {
     data = JSON.parse(content);
@@ -192,7 +253,7 @@ function parseRawFindingsData(content: string, path: string): unknown[] {
     if (zapAlerts.length > 0) return zapAlerts;
   }
   throw new Error(
-    `${path}: expected a non-empty array, { "findings": [...] }, a SARIF 2.1.0 log or a supported scanner export (ZAP, Trivy, ffuf)`,
+    `${path}: expected a non-empty array, { "findings": [...] }, a SARIF 2.1.0 log or a supported scanner export (ZAP, Trivy, ffuf, Burp)`,
   );
 }
 
