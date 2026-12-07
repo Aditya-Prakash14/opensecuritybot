@@ -10,7 +10,11 @@ import { progressBar } from "./ui.js";
 import { validateTriageResult } from "./verify.js";
 import { VERSION } from "./version.js";
 
-export const TRIAGE_CONCURRENCY = 4;
+/** Triages in flight: `VAPT_CONCURRENCY` (1–16) overrides the default of 4. */
+export function triageConcurrency(): number {
+  const raw = Number(process.env.VAPT_CONCURRENCY);
+  return Number.isInteger(raw) && raw >= 1 ? Math.min(raw, 16) : 4;
+}
 
 const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
 export const PROMPT_SHA = sha256(SYSTEM_PROMPT).slice(0, 12);
@@ -127,7 +131,7 @@ export function saveReportHtml(html: string, outDir: string): string {
   return file;
 }
 
-/** Up to TRIAGE_CONCURRENCY calls in flight; results keep input (severity) order. */
+/** Up to `triageConcurrency()` calls in flight; results keep input (severity) order. */
 async function triageAll(
   findings: Finding[],
   ctx: TriageCtx,
@@ -153,7 +157,7 @@ async function triageAll(
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(TRIAGE_CONCURRENCY, findings.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(triageConcurrency(), findings.length) }, worker));
   memo.save(log);
   return { results: results.filter((r): r is TriageResult => r !== null), failures };
 }

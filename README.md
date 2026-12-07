@@ -540,6 +540,8 @@ npm run lint            # Biome: formatting + lint (also enforced in CI)
 - Streaming retries the connection once on network errors or 429/5xx (matching the
   non-streaming path). Once tokens have started flowing there is no retry — re-ask if the
   connection drops mid-answer.
+- Triage runs up to `VAPT_CONCURRENCY` calls in flight (default 4, capped at 16); results keep
+  severity order regardless of the setting.
 - Before triage/report, CVE ids referenced by in-scope findings and missing from the cache
   are fetched from NVD and written to disk. NVD is rate-limited: the first run waits ~6s
   per CVE (~0.7s with `VAPT_NVD_API_KEY`); at most 25 are fetched per run

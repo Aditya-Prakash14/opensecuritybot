@@ -10,7 +10,7 @@ import { fetchNvdCve, findCveIds, loadCveCache } from "../src/cve-cache.js";
 import { compareFindings, renderDiffHtml, renderDiffMarkdown } from "../src/diff.js";
 import { deduplicateFindings, loadFindings } from "../src/findings.js";
 import { buildLlmRequest, chat, chatStream, estimateMessageTokens, estimateTokens, parseJsonLoose } from "../src/llm.js";
-import { buildReport, renderReportHtml } from "../src/report.js";
+import { buildReport, renderReportHtml, triageConcurrency } from "../src/report.js";
 import { isInScope, scopeEntries } from "../src/scope-guard.js";
 import { slashCompleter } from "../src/session.js";
 import { triageFindingJson } from "../src/triage.js";
@@ -483,6 +483,25 @@ test("report: all triage failures throw instead of producing an empty report", a
     () => buildReport([makeFinding("F-A")], { scope: { targets: ["example.com"] }, cache: new Map() }),
     /no finding could be triaged/,
   );
+});
+
+test("report: triage concurrency follows VAPT_CONCURRENCY with sane bounds", () => {
+  const before = process.env.VAPT_CONCURRENCY;
+  try {
+    delete process.env.VAPT_CONCURRENCY;
+    assert.equal(triageConcurrency(), 4);
+    process.env.VAPT_CONCURRENCY = "8";
+    assert.equal(triageConcurrency(), 8);
+    process.env.VAPT_CONCURRENCY = "0";
+    assert.equal(triageConcurrency(), 4, "zero falls back to the default");
+    process.env.VAPT_CONCURRENCY = "999";
+    assert.equal(triageConcurrency(), 16, "capped to protect the provider");
+    process.env.VAPT_CONCURRENCY = "abc";
+    assert.equal(triageConcurrency(), 4);
+  } finally {
+    if (before === undefined) delete process.env.VAPT_CONCURRENCY;
+    else process.env.VAPT_CONCURRENCY = before;
+  }
 });
 
 test("report: markdownToHtml and renderReportHtml output styled HTML report", () => {
