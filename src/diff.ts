@@ -1,4 +1,4 @@
-import { findingSignature, severityRank } from "./findings.js";
+import { deduplicateFindings, findingSignature, severityRank } from "./findings.js";
 import { escapeHtml, markdownToHtml } from "./report.js";
 import type { Finding } from "./types.js";
 import { bold, dim, green, red, yellow } from "./ui.js";
@@ -22,10 +22,15 @@ export interface DiffResult {
 
 /**
  * Compare baseline findings against re-test findings to calculate remediation progress.
+ * Duplicate findings (same target + CVE/title — overlapping exports, repeated files) count
+ * once, keeping the highest severity, so counts and the remediation rate stay truthful.
  */
 export function compareFindings(baseline: Finding[], current: Finding[]): DiffResult {
+  const baselineFindings = deduplicateFindings(baseline).unique;
+  const currentFindings = deduplicateFindings(current).unique;
+
   const currentMap = new Map<string, Finding>();
-  for (const f of current) {
+  for (const f of currentFindings) {
     currentMap.set(findingSignature(f), f);
   }
 
@@ -33,7 +38,7 @@ export function compareFindings(baseline: Finding[], current: Finding[]): DiffRe
   const resolved: Finding[] = [];
   const persistent: PersistentFinding[] = [];
 
-  for (const b of baseline) {
+  for (const b of baselineFindings) {
     const sig = findingSignature(b);
     baselineMap.set(sig, b);
     const curr = currentMap.get(sig);
@@ -57,15 +62,15 @@ export function compareFindings(baseline: Finding[], current: Finding[]): DiffRe
   }
 
   const newFindings: Finding[] = [];
-  for (const c of current) {
+  for (const c of currentFindings) {
     const sig = findingSignature(c);
     if (!baselineMap.has(sig)) {
       newFindings.push(c);
     }
   }
 
-  const baselineTotal = baseline.length;
-  const currentTotal = current.length;
+  const baselineTotal = baselineFindings.length;
+  const currentTotal = currentFindings.length;
   const remediationRate = baselineTotal > 0 ? Number(((resolved.length / baselineTotal) * 100).toFixed(1)) : 0;
 
   return {
