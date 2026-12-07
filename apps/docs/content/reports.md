@@ -7,10 +7,11 @@ description: How `vapt report` builds sections 1–5, where output lands, and ho
 
 ## Cost and flow
 
-- N findings = N triage calls + 1 synthesis call. Triage runs with up to 4 calls in flight (`TRIAGE_CONCURRENCY`), and results keep severity order. The synthesis call receives all triage results in a single prompt.
+- N findings = N triage calls + 1 synthesis call. Triage runs with up to `VAPT_CONCURRENCY` calls in flight (default 4, capped at 16), and results keep severity order. The synthesis call receives all triage results in a single prompt.
 - The synthesis prompt is told to use the pre-computed triage results as the substance of section 3 and not re-triage.
 - A finding whose triage fails is not dropped silently: it is listed under its severity as "not triaged — processing error", the failure list is printed on stderr, and the exit code is `1`. If every finding fails, no report is produced and the command exits `1`.
 - The `--out` directory is created before any LLM call, so a bad output path costs nothing.
+- `--brand branding.json` applies a per-engagement template — client name, classification banner and (HTML) logo — to the deliverable. The config is validated strictly; the logo is embedded as a data URI so the HTML file stays self-contained. Sample at `examples/branding.json`.
 
 Sections, from the report prompt:
 
@@ -35,7 +36,8 @@ If a ledger exists at `<out>/scan-ledger.jsonl`, its steps are folded into the s
 - `vapt-report-<YYYYMMDDTHHMMSS>.md` — always written, under `-o <dir>` (default `./report`).
 - `vapt-report-<YYYYMMDDTHHMMSS>.html` — with `--html`: a standalone responsive HTML document. The title uses the `engagement` field from `scope.json` when present, otherwise "VAPT Assessment Report".
 - The Markdown is printed to **stdout before saving**. A save failure prints a warning, keeps the printed report, and exits `1` — a disk problem never discards the report.
-- `--json` emits `{ "scope", "findingsCount", "markdown", "failures" }` to stdout instead of printing the Markdown. Files are still saved in this mode.
+- `--json` emits `{ "scope", "findingsCount", "markdown", "failures", "provenance", "triages" }` to stdout instead of printing the Markdown. Files are still saved in this mode.
+- `--sarif` emits one SARIF 2.1.0 log to stdout instead of the Markdown: one rule per template/tool, severity mapped to `error`/`warning`/`note`, triage fields in result properties, and a stable `partialFingerprints` hash. Files are still saved in this mode. `--json` and `--sarif` are mutually exclusive.
 - `--quiet` suppresses progress on stderr; the report body still goes to stdout.
 
 ## Failure handling and exit codes

@@ -56,6 +56,15 @@ jobs:
         if: runner.os == 'Linux'
         run: npm run check:pack
 
+  docker:
+    name: docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t opensecuritybot:ci .
+      - run: docker run --rm opensecuritybot:ci --version
+      - run: docker run --rm opensecuritybot:ci skills
+
   dependency-review:
     name: dependency review
     if: github.event_name == 'pull_request'

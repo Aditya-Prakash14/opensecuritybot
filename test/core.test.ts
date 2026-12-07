@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { dataTag } from "../src/agent-prompt.js";
 import { loadConfig, saveConfig } from "../src/config.js";
@@ -10,7 +10,7 @@ import { fetchNvdCve, findCveIds, loadCveCache } from "../src/cve-cache.js";
 import { compareFindings, renderDiffHtml, renderDiffMarkdown } from "../src/diff.js";
 import { deduplicateFindings, loadFindings } from "../src/findings.js";
 import { buildLlmRequest, chat, chatStream, estimateMessageTokens, estimateTokens, parseJsonLoose } from "../src/llm.js";
-import { buildReport, renderReportHtml } from "../src/report.js";
+import { buildReport, renderReportHtml, triageConcurrency } from "../src/report.js";
 import { isInScope, scopeEntries } from "../src/scope-guard.js";
 import { slashCompleter } from "../src/session.js";
 import { triageFindingJson } from "../src/triage.js";
@@ -204,6 +204,205 @@ test("findings: parses Nuclei JSONL and OWASP ZAP export format", () => {
   assert.equal(zapRes.findings[0]!.severity, "low");
 });
 
+test("findings: parses Trivy JSON reports (vulnerabilities, failed misconfigurations, images)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-trivy-"));
+  const file = join(dir, "trivy.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      SchemaVersion: 2,
+      ArtifactName: ".",
+      ArtifactType: "filesystem",
+      Results: [
+        {
+          Target: "package-lock.json",
+          Class: "lang-pkgs",
+          Type: "npm",
+          Vulnerabilities: [
+            {
+              VulnerabilityID: "CVE-2024-1234",
+              PkgName: "lodash",
+              InstalledVersion: "4.17.20",
+              FixedVersion: "4.17.21",
+              Severity: "HIGH",
+              Title: "Prototype pollution",
+            },
+            { VulnerabilityID: "CVE-2024-5678", PkgName: "express", InstalledVersion: "4.18.0", Severity: "LOW" },
+          ],
+          Misconfigurations: [
+            { ID: "DS002", Title: "Image user should not be 'root'", Severity: "HIGH", Status: "FAIL", Message: "Specify a non-root user" },
+            { ID: "DS026", Title: "No HEALTHCHECK", Severity: "LOW", Status: "PASS" },
+          ],
+        },
+      ],
+    }),
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 3);
+  const [vuln, lowVuln, misconfig] = res.findings;
+  assert.equal(vuln!.id, "CVE-2024-1234 (lodash)");
+  assert.equal(vuln!.target, resolve(".", "package-lock.json"));
+  assert.equal(vuln!.severity, "high");
+  assert.deepEqual(vuln!.cve, ["CVE-2024-1234"]);
+  assert.match(String(vuln!.description), /Fixed in 4\.17\.21/);
+  assert.equal(lowVuln!.severity, "low");
+  assert.equal(misconfig!.id, "DS002 (package-lock.json)");
+  assert.equal(misconfig!.severity, "high");
+  assert.equal(misconfig!.description, "Specify a non-root user");
+  assert.ok(!JSON.stringify(res.findings).includes("HEALTHCHECK"), "PASS misconfigurations are dropped");
+
+  const image = join(dir, "trivy-image.json");
+  writeFileSync(
+    image,
+    JSON.stringify({
+      SchemaVersion: 2,
+      ArtifactName: "myapp:1.2",
+      ArtifactType: "container_image",
+      Results: [
+        {
+          Target: "myapp:1.2 (alpine 3.19)",
+          Vulnerabilities: [{ VulnerabilityID: "CVE-2024-0001", PkgName: "musl", InstalledVersion: "1.2", Severity: "CRITICAL" }],
+        },
+      ],
+    }),
+  );
+  const [img] = loadFindings(image).findings;
+  assert.equal(img!.target, "myapp:1.2", "container findings key on the image");
+  assert.equal(img!.severity, "critical");
+  assert.match(String(img!.title), /musl 1\.2 \(CVE-2024-0001\)/);
+
+  const clean = join(dir, "clean.json");
+  writeFileSync(clean, JSON.stringify({ SchemaVersion: 2, ArtifactName: ".", ArtifactType: "filesystem", Results: [] }));
+  assert.throws(() => loadFindings(clean), /no vulnerabilities or failed misconfigurations/);
+});
+
+test("findings: parses ffuf JSON content-discovery output", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-ffuf-"));
+  const file = join(dir, "ffuf.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      commandline: "ffuf -u https://app.example.com/FUZZ -w words.txt -of json",
+      time: "2026-01-01T00:00:00Z",
+      results: [
+        {
+          input: { FUZZ: "admin" },
+          position: 1,
+          status: 200,
+          length: 4211,
+          words: 120,
+          lines: 44,
+          "content-type": "text/html",
+          url: "https://app.example.com/admin",
+          duration: 1000,
+        },
+        { input: { FUZZ: ".git/config" }, status: 403, length: 276, url: "https://app.example.com/.git/config" },
+        { input: { FUZZ: "missing" }, status: 404 },
+      ],
+    }),
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 2);
+  assert.equal(res.findings[0]!.target, "https://app.example.com/admin");
+  assert.equal(res.findings[0]!.title, "HTTP 200 (4211 bytes) · text/html");
+  assert.equal(res.findings[0]!.severity, "info");
+  assert.equal(res.findings[0]!.tool, "ffuf");
+  assert.match(String(res.findings[0]!.description), /FUZZ=admin/);
+  assert.equal((res.findings[1]!.raw as Record<string, unknown>).status, 403);
+
+  const empty = join(dir, "empty.json");
+  writeFileSync(empty, JSON.stringify({ commandline: "ffuf -u x -w y", results: [] }));
+  assert.throws(() => loadFindings(empty), /ffuf output has no results/);
+});
+
+test("findings: parses Burp Suite XML exports", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-burp-"));
+  const file = join(dir, "burp.xml");
+  writeFileSync(
+    file,
+    `<?xml version="1.0"?>
+<!DOCTYPE issues [ <!ELEMENT issues (issue*)> ]>
+<issues burpVersion="2025.1" exportTime="Mon Dec 07 12:00:00 IST 2026">
+<issue>
+  <serialNumber>1234567890</serialNumber>
+  <type>1049088</type>
+  <name>SQL injection</name>
+  <host ip="203.0.113.7">https://app.example.com</host>
+  <path><![CDATA[/login?next=/admin]]></path>
+  <location><![CDATA[https://app.example.com/login?next=/admin]]></location>
+  <severity>High</severity>
+  <confidence>Certain</confidence>
+  <issueDetail><![CDATA[The <b>next</b> parameter appears to be vulnerable &amp; exploitable.]]></issueDetail>
+</issue>
+<issue>
+  <serialNumber>9876543210</serialNumber>
+  <name>Cookie without HttpOnly flag</name>
+  <host>https://app.example.com</host>
+  <path><![CDATA[/]]></path>
+  <severity>Low</severity>
+  <issueBackground><![CDATA[HttpOnly helps against XSS.]]></issueBackground>
+</issue>
+<issue>
+  <name>No target at all</name>
+</issue>
+</issues>`,
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 2, "the issue without a host is skipped");
+  assert.equal(res.findings[0]!.id, "1234567890");
+  assert.equal(res.findings[0]!.target, "https://app.example.com/login?next=/admin");
+  assert.equal(res.findings[0]!.title, "SQL injection");
+  assert.equal(res.findings[0]!.severity, "high");
+  assert.equal(res.findings[0]!.tool, "burp");
+  assert.equal(res.findings[0]!.description, "The <b>next</b> parameter appears to be vulnerable & exploitable.");
+  assert.equal(res.findings[1]!.severity, "low");
+  assert.equal(res.findings[1]!.description, "HttpOnly helps against XSS.");
+});
+
+test("findings: parses Nessus XML exports", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-nessus-"));
+  const file = join(dir, "scan.nessus");
+  writeFileSync(
+    file,
+    `<?xml version="1.0" ?>
+<NessusClientData_v2>
+<Report name="acme-scan">
+<ReportHost name="203.0.113.7">
+  <HostProperties><tag name="host-ip">203.0.113.7</tag><tag name="host-fqdn">app.example.com</tag></HostProperties>
+  <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="11213" pluginName="HTTP banner disclosure" pluginFamily="Web Servers">
+    <description>Server discloses version.</description>
+    <solution>Disable server tokens.</solution>
+    <risk_factor>High</risk_factor>
+    <cve>CVE-2024-1234</cve>
+    <plugin_output>Server: nginx/1.18.0 &amp; outdated</plugin_output>
+  </ReportItem>
+  <ReportItem port="0" svc_name="general" protocol="tcp" severity="0" pluginID="19506" pluginName="Nessus Scan Information" pluginFamily="Settings">
+    <description>Scan metadata.</description>
+  </ReportItem>
+</ReportHost>
+<ReportHost name="10.0.0.5">
+  <ReportItem port="22" svc_name="ssh" protocol="tcp" severity="1" pluginID="10881" pluginName="SSH weak MAC algorithms">
+    <description>Weak MACs enabled.</description>
+  </ReportItem>
+</ReportHost>
+</Report>
+</NessusClientData_v2>`,
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 3);
+  assert.equal(res.findings[0]!.target, "app.example.com:443", "fqdn wins over the IP and the port is kept");
+  assert.equal(res.findings[0]!.title, "HTTP banner disclosure");
+  assert.equal(res.findings[0]!.severity, "high");
+  assert.equal(res.findings[0]!.tool, "nessus");
+  assert.deepEqual(res.findings[0]!.cve, ["CVE-2024-1234"]);
+  assert.match(String(res.findings[0]!.description), /Solution: Disable server tokens\./);
+  assert.match(String((res.findings[0]!.raw as Record<string, unknown>).plugin_output), /nginx\/1\.18\.0 & outdated/);
+  assert.equal(res.findings[1]!.target, "app.example.com", "port 0 findings stay host-level");
+  assert.equal(res.findings[1]!.severity, "info");
+  assert.equal(res.findings[2]!.target, "10.0.0.5:22");
+  assert.equal(res.findings[2]!.severity, "low");
+});
+
 test("findings: oversized evidence is capped and not duplicated at the top level", () => {
   const dir = mkdtempSync(join(tmpdir(), "vapt-cap-"));
   const file = join(dir, "findings.json");
@@ -372,6 +571,25 @@ test("report: all triage failures throw instead of producing an empty report", a
     () => buildReport([makeFinding("F-A")], { scope: { targets: ["example.com"] }, cache: new Map() }),
     /no finding could be triaged/,
   );
+});
+
+test("report: triage concurrency follows VAPT_CONCURRENCY with sane bounds", () => {
+  const before = process.env.VAPT_CONCURRENCY;
+  try {
+    delete process.env.VAPT_CONCURRENCY;
+    assert.equal(triageConcurrency(), 4);
+    process.env.VAPT_CONCURRENCY = "8";
+    assert.equal(triageConcurrency(), 8);
+    process.env.VAPT_CONCURRENCY = "0";
+    assert.equal(triageConcurrency(), 4, "zero falls back to the default");
+    process.env.VAPT_CONCURRENCY = "999";
+    assert.equal(triageConcurrency(), 16, "capped to protect the provider");
+    process.env.VAPT_CONCURRENCY = "abc";
+    assert.equal(triageConcurrency(), 4);
+  } finally {
+    if (before === undefined) delete process.env.VAPT_CONCURRENCY;
+    else process.env.VAPT_CONCURRENCY = before;
+  }
 });
 
 test("report: markdownToHtml and renderReportHtml output styled HTML report", () => {
@@ -738,6 +956,28 @@ test("diff: compareFindings calculates resolved, persistent, and new findings", 
   const html = renderDiffHtml(diff, { engagement: "ACME Corp" });
   assert.ok(html.includes("<!DOCTYPE html>"));
   assert.ok(html.includes("ACME Corp"));
+});
+
+test("diff: duplicate findings count once, keeping the highest severity", () => {
+  // Overlapping exports (or repeated files) must not double-count findings.
+  const baseline: Finding[] = [
+    { id: "B-1", target: "https://example.com/api", title: "SQL Injection", severity: "low" },
+    { id: "B-2", target: "https://example.com/api/", title: "SQL Injection", severity: "high" },
+  ];
+  const current: Finding[] = [{ id: "C-1", target: "https://example.com/api", title: "SQL Injection", severity: "medium" }];
+
+  const diff = compareFindings(baseline, current);
+  assert.equal(diff.baselineTotal, 1);
+  assert.equal(diff.currentTotal, 1);
+  assert.equal(diff.persistent.length, 1);
+  assert.equal(diff.persistent[0]!.previousSeverity, "high", "highest severity kept");
+  assert.equal(diff.resolved.length, 0);
+  assert.equal(diff.new.length, 0);
+
+  const resolved = compareFindings(baseline, []);
+  assert.equal(resolved.baselineTotal, 1);
+  assert.equal(resolved.resolved.length, 1);
+  assert.equal(resolved.remediationRate, 100);
 });
 
 test("diff: cli command executes and emits structured json", () => {

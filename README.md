@@ -81,6 +81,20 @@ npm run build && npm link      # optional: gives you a global `vapt` command
 npm run dev -- setup           # or: vapt setup
 ```
 
+Or use the container (no local Node install):
+
+```sh
+docker run --rm -v "$PWD:/work" \
+  -e VAPT_LLM_BASE_URL=https://api.openai.com/v1 \
+  -e VAPT_LLM_MODEL=gpt-4.1-mini \
+  -e VAPT_LLM_API_KEY="$OPENAI_API_KEY" \
+  ghcr.io/aditya-prakash14/opensecuritybot triage -f findings.json -s scope.json
+```
+
+Images are published as `latest` and `vX.Y.Z` on every release. The container runs as the
+unprivileged `node` user (uid 1000) with `/work` as its working directory; on Linux, add
+`--user "$(id -u):$(id -g)"` if the mounted directory belongs to another uid.
+
 `setup` walks you through **provider → API key (masked) → model** and saves the choice to
 `~/.config/vapt/config.json`, owner-only (0600). The model list is fetched live from the
 provider's `/models` endpoint; if that fails, a curated list is offered and you can always
@@ -139,6 +153,26 @@ from Nuclei/ZAP/nmap. Targets are picked up from `target`, `host`, `url`, `endpo
 `alertRef`. Missing ids get `F-N` (collision-safe); duplicate ids are warned about; `raw`
 evidence over 8 KB is replaced with a placeholder.
 
+**Supported input formats**
+
+| Format | Detection | Notes |
+| --- | --- | --- |
+| Findings JSON | array or `{ "findings": [...] }` | the normalized shape documented above |
+| OWASP ZAP JSON | `site[].alerts[]` | severity parsed from `riskdesc` / `risk` |
+| Trivy JSON | `SchemaVersion` + `Results[]` | vulnerabilities + failed misconfigurations; container findings key on the image |
+| ffuf JSON | `commandline` + `results[]` | content-discovery hits as informational findings (URL, status, size, fuzzed input) |
+| Burp Suite XML | `<issues><issue>` export | host+path targets, CDATA-safe descriptions, serial numbers as ids |
+| Nessus XML | `<NessusClientData_v2>` export | fqdn/ip targets with ports, numeric severity, all CVEs |
+| Nuclei JSONL | one JSON object per line | `info.name` / `info.severity` are picked up |
+| SARIF 2.1.0 | `{ version, runs: [...] }` | any producer (Semgrep, CodeQL, Trivy, …) |
+
+SARIF results map `ruleId` → `template_id`, `message.text` → title, `level` (or a numeric
+`security-severity`) → severity, and `physicalLocation` → a path target with its line in
+`raw`. Relative source paths resolve against the current directory; `file://` URIs and
+Windows paths are handled. `logicalLocations` / `properties.url` carry network targets.
+Scanner `partialFingerprints` become stable `SARIF-…` ids so import → triage → export keeps
+one alert per finding.
+
 **3. Optionally fill `cve-cache/`** — NVD JSON files (NVD 2.0 shape or flat
 `{id, description, cvss}`). Files named `CVE-XXXX-XXXX.json` are indexed by name and read
 only when a finding references that CVE, so a full NVD-sized cache stays cheap.
@@ -151,12 +185,39 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt setup` | provider/API-key/model wizard → `~/.config/vapt/config.json` |
 | `vapt init [-d <dir>]` | scaffold a workspace: `scope.json`, `cve-cache/`, `report/` |
 | `vapt workspace [list\|create\|use\|current]` | multi-engagement workspace management |
-| `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`) |
-| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json] [-q]` | compile full VAPT report (Markdown + HTML) |
-| `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [-q]` | compare baseline vs re-test findings (remediation delta verification) |
+| `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json\|--sarif] [--fail-on <severity>] [--fail-on-unverified] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`; `--sarif` emits SARIF 2.1.0; policy flags exit `2`) |
+| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json\|--sarif] [--fail-on <severity>] [--fail-on-unverified] [--brand <path>] [-q]` | compile full VAPT report (Markdown + HTML, or SARIF) |
+| `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [--fail-on <severity>] [--fail-on-new <severity>] [-q]` | compare baseline vs re-test findings (JSON/JSONL/ZAP/SARIF, remediation delta verification, policy gate) |
 | `vapt skills [--dir <dir>]` | list the reviewed scan skills and the audit knowledge packs |
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
 | `vapt audit <path> [-t <target>] [-k <packs>] [-o <dir>] [--ledger <path>] [--max-bytes <n>] [--chunk-bytes <n>] [-q]` | audit local source code against the reviewed attack classes and write candidate findings |
+| `vapt completions <bash\|zsh\|fish>` | print a shell completion script |
+| `vapt evidence add\|list\|verify [-e <name>] [--store <dir>]` | AES-256-GCM evidence vault with a hash-chained manifest |
+
+## CI (GitHub Actions)
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: Aditya-Prakash14/opensecuritybot@v0.7.0
+    env:
+      VAPT_LLM_BASE_URL: https://api.openai.com/v1
+      VAPT_LLM_MODEL: gpt-4.1-mini
+      VAPT_LLM_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    with:
+      findings: findings.json
+      scope: scope.json
+      fail-on: high
+      sarif: "true"
+```
+
+The action triages, fails the job on severity (exit `2`), and uploads SARIF to code
+scanning. Inputs: `findings`, `scope`, `fail-on`, `sarif`, `args`. See the
+[CI guide](https://opensecuritybot.vercel.app/docs/ci/) for the full workflow and behavior.
 
 ## Scan skills
 
@@ -287,6 +348,9 @@ vapt triage -f findings.json -s scope.json -c cve-cache/
 vapt triage -f findings.json -s scope.json --json \
   | jq '.[] | select(.triage.adjustedSeverity == "high")'
 
+# SARIF 2.1.0 for GitHub code scanning / CI dashboards
+vapt triage -f findings.json -s scope.json --sarif > vapt.sarif
+
 # single finding
 vapt triage -f findings.json -s scope.json --id F-2
 
@@ -316,8 +380,32 @@ vapt report -f findings.json -s scope.json -c cve-cache/ -o report/
 </details>
 
 **Output contract** — chrome (plan, skips, warnings, spinners, progress) goes to **stderr**;
-data (markdown, JSON, listings) goes to **stdout**, so `--json` is always pipe-safe. Exit
-code is `1` if any finding failed; partial results are still emitted.
+data (markdown, JSON, SARIF, listings) goes to **stdout**, so `--json` and `--sarif` are
+always pipe-safe. Exit codes: `0` ok, `1` processing failure (partial results are still
+emitted), `2` policy violation.
+
+Policy gates turn triage into a CI decision:
+
+```sh
+vapt triage -f findings.json -s scope.json --sarif --fail-on high > vapt.sarif   # exit 2 on high/critical
+vapt report -f findings.json -s scope.json --fail-on-unverified                  # exit 2 if triage needs a human
+vapt diff -b before.json -c after.json --fail-on-new high                        # exit 2 on regressions only
+```
+
+`--fail-on` uses the triage-adjusted severity when a triage result exists (a triaged
+false-positive downgrade is respected) and the scanner severity otherwise. A processing
+failure still exits `1`: an incomplete run cannot make a trustworthy policy decision. The
+`policy: …` line goes to stderr and is never hidden by `-q`. Policy flags on `triage` print
+the structured triage cards (or JSON/SARIF when requested) instead of the streamed long form.
+
+SARIF export keeps one rule per template/tool, maps triage-adjusted severity to
+`error`/`warning`/`note`, and writes a stable `partialFingerprints` hash per finding so
+re-uploads update an alert instead of opening a new one. Network targets anchor on a
+repo-relative path derived from the target (`app.example.com/admin`) — code scanning
+rejects foreign URI schemes but requires a location per result — and keep the full URL in
+`logicalLocations` and properties; source findings with a `file`/`line` in `raw` (such as
+`vapt audit`) land in `physicalLocation` with a region. Triage verdict, confidence,
+adjusted severity, OWASP category and the manual-review flag travel as result properties.
 
 ## Configuration
 
@@ -378,8 +466,10 @@ cannot drive your terminal.
   model, edit an entry (e.g. set `isLikelyTruePositive` to `false`); the edit stands until the
   finding, the model or the prompt changes. Delete the file to re-triage everything.
 - `npm run eval [-- labeled.json]` triages a labeled set with your configured model and prints
-  verdict and severity agreement. `examples/eval/labeled.json` is a five-item seed; replace
-  it with findings your team has labeled.
+  verdict and severity agreement. `examples/eval/labeled.json` is a 15-item seed; replace
+  it with findings your team has labeled. `--min-verdict <pct>` and `--min-severity <pct>`
+  fail the run below a threshold — the weekly `eval.yml` workflow runs the set at 85/90,
+  skips itself when `VAPT_LLM_API_KEY` is not set, and keeps each output as a history artifact.
 
 ## Documentation site
 
@@ -395,7 +485,8 @@ npm run docs:build    # static output in apps/docs/dist/
 
 Sources: `apps/docs/content/*.md` for guides, `src/theme.css` + `src/layout.mjs` for the
 chrome, and `build.mjs` for the Markdown renderer. `SECURITY.md` and `CHANGELOG.md` are
-rendered from the repo root so they cannot drift. GitHub Pages deploys on every push to
+rendered from the repo root so they cannot drift. The build also emits `sitemap.xml` (absolute
+canonical URLs, `SITE_ORIGIN`-aware) and `robots.txt`. GitHub Pages deploys on every push to
 `main` that touches the site (`.github/workflows/pages.yml`).
 
 ## Architecture
@@ -411,9 +502,11 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 | `src/config.ts` | saved provider config, owner-only writes |
 | `src/triage.ts` | per-finding triage — structured JSON and streamed markdown |
 | `src/report.ts` | report build (concurrent triage + synthesis) and saving |
+| `src/sarif.ts` | SARIF 2.1.0 export (rules, levels, fingerprints, triage properties) |
 | `src/verify.ts` | schema validation, CVE cross-check |
 | `src/scope-guard.ts` | scope matching and pre-LLM filtering |
-| `src/findings.ts` | findings loading/normalization, id handling, scanner parsers (ZAP/Nuclei), deduplication |
+| `src/findings.ts` | findings loading/normalization, id handling, scanner parsers (ZAP/Nuclei/SARIF), deduplication |
+| `src/sarif-import.ts` | SARIF 2.1.0 → normalized findings (rules, locations, fingerprints) |
 | `src/diff.ts` | remediation delta comparison and reporting (Markdown + HTML) |
 | `src/workspace.ts` | multi-engagement workspace management and path resolution |
 | `src/cve-cache.ts` | lazy NVD cache index, on-demand NVD 2.0 API fetching |
@@ -432,7 +525,7 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 ## Tests
 
 ```sh
-npm test        # 103 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
+npm test        # 118 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
                 # auto-fetch, verify, findings parsing/dedup/evidence capping, report + HTML,
                 # retry/timeout (incl. stalled streams), prompt-data escaping, streaming, config,
                 # diff (fail-closed scope), Anthropic messages, workspace, scan skills,
@@ -452,6 +545,8 @@ npm run lint            # Biome: formatting + lint (also enforced in CI)
 - Streaming retries the connection once on network errors or 429/5xx (matching the
   non-streaming path). Once tokens have started flowing there is no retry — re-ask if the
   connection drops mid-answer.
+- Triage runs up to `VAPT_CONCURRENCY` calls in flight (default 4, capped at 16); results keep
+  severity order regardless of the setting.
 - Before triage/report, CVE ids referenced by in-scope findings and missing from the cache
   are fetched from NVD and written to disk. NVD is rate-limited: the first run waits ~6s
   per CVE (~0.7s with `VAPT_NVD_API_KEY`); at most 25 are fetched per run
