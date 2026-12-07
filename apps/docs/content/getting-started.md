@@ -61,6 +61,21 @@ npm run build && npm link      # optional: global `vapt`
 npm run dev -- setup           # or: vapt setup
 ```
 
+Docker — no local Node install:
+
+```sh
+docker run --rm -v "$PWD:/work" \
+  -e VAPT_LLM_BASE_URL=https://api.openai.com/v1 \
+  -e VAPT_LLM_MODEL=gpt-4.1-mini \
+  -e VAPT_LLM_API_KEY="$OPENAI_API_KEY" \
+  ghcr.io/aditya-prakash14/opensecuritybot triage -f findings.json -s scope.json
+```
+
+Images are tagged `latest` and `vX.Y.Z`, run as uid 1000 (`node`), and use `/work` as the
+working directory. On Linux, add `--user "$(id -u):$(id -g)"` when the mounted directory
+belongs to another uid. Configure the model with environment variables, or mount
+`~/.config/vapt` at `/home/node/.config/vapt`.
+
 ## vapt setup
 
 `vapt setup` walks through provider → API key (masked) → model and saves the choice to `~/.config/vapt/config.json`, owner-only (0600; the directory is created 0700). The model list is fetched live from the provider's `/models` endpoint; when that fails, a curated list is offered and you can still paste any model id.
