@@ -212,9 +212,9 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 3. Report branding
 
-- [ ] Per-engagement template config (client name, classification banner, logo path)
+- [x] Per-engagement template config (client name, classification banner, logo path)
       feeding `renderReportHtml` and the markdown header
-- [ ] Template validation + tests; sample under `examples/`
+- [x] Template validation + tests; sample under `examples/`
 
 ### 4. Reviewed plugin loading
 

@@ -34,6 +34,42 @@ export interface ReportOutcome {
   triages: TriageResult[]; // same results the report was synthesized from, for SARIF export
 }
 
+/** Optional per-engagement branding applied to the report header (client, classification, logo). */
+export interface Branding {
+  client?: string;
+  classification?: string;
+  logo?: string; // path to a png/jpg/svg, embedded into the HTML report as a data URI
+}
+
+const BRANDING_KEYS = ["client", "classification", "logo"] as const;
+
+/** Strict template config: unknown keys and non-string values are errors, never silently ignored. */
+export function loadBranding(path: string): Branding {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    throw new Error(`branding file not readable at ${path} (${(e as Error).message})`);
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${path}: branding must be a JSON object`);
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!(BRANDING_KEYS as readonly string[]).includes(key)) {
+      throw new Error(`${path}: unknown branding key "${key}" (allowed: ${BRANDING_KEYS.join(", ")})`);
+    }
+    if (record[key] !== undefined && typeof record[key] !== "string") throw new Error(`${path}: ${key} must be a string`);
+  }
+  return record as Branding;
+}
+
+/** Markdown header: classification banner and client line, above the report body. */
+export function applyBranding(markdown: string, branding: Branding): string {
+  const lines: string[] = [];
+  if (branding.classification) lines.push(`> **${branding.classification}**`);
+  if (branding.client) lines.push(`> Prepared for **${branding.client}**`);
+  return lines.length ? `${lines.join("\n")}\n\n${markdown}` : markdown;
+}
+
 /** Triage every finding individually, then one synthesis pass assembles the REPORT MODE sections. */
 export async function buildReport(
   findings: Finding[],
@@ -279,9 +315,29 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** Embed the logo in the standalone HTML: sharing the file must not depend on local paths. */
+function logoDataUri(path: string): string {
+  let data: Buffer;
+  try {
+    data = readFileSync(path);
+  } catch (e) {
+    throw new Error(`brand logo not readable at ${path} (${(e as Error).message})`);
+  }
+  if (data.length > 512 * 1024) throw new Error(`brand logo at ${path} is ${data.length} bytes — keep it under 512 KB`);
+  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  const mime = ext === "svg" ? "image/svg+xml" : ext === "png" ? "image/png" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : undefined;
+  if (!mime) throw new Error(`brand logo at ${path} must be png, jpg or svg (got ".${ext}")`);
+  return `data:${mime};base64,${data.toString("base64")}`;
+}
+
 /** Generate a complete standalone responsive HTML report. */
-export function renderReportHtml(markdown: string, title = "VAPT Assessment Report"): string {
+export function renderReportHtml(markdown: string, title = "VAPT Assessment Report", branding?: Branding): string {
   const bodyHtml = markdownToHtml(markdown);
+  const brandParts: string[] = [];
+  if (branding?.logo) brandParts.push(`<img class="brand-logo" src="${logoDataUri(branding.logo)}" alt=""/>`);
+  if (branding?.classification) brandParts.push(`<div class="classification">${escapeHtml(branding.classification)}</div>`);
+  if (branding?.client) brandParts.push(`<p class="prepared-for">Prepared for <strong>${escapeHtml(branding.client)}</strong></p>`);
+  const brandHeader = brandParts.length ? `${brandParts.join("\n    ")}\n    ` : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -340,11 +396,14 @@ export function renderReportHtml(markdown: string, title = "VAPT Assessment Repo
     hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
     ul { padding-left: 1.5rem; }
     li { margin-bottom: 0.3rem; }
+    .classification { text-align: center; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 0.35rem 0.75rem; margin-bottom: 1rem; }
+    .prepared-for { color: var(--text-dim); margin: 0 0 1.5rem; }
+    .brand-logo { display: block; max-height: 48px; margin-bottom: 1rem; }
   </style>
 </head>
 <body>
   <div class="container">
-    ${bodyHtml}
+    ${brandHeader}${bodyHtml}
   </div>
 </body>
 </html>`;

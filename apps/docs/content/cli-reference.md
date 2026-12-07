@@ -99,7 +99,7 @@ vapt triage -f findings.json --id F-2
 ## vapt report
 
 ```sh
-vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json|--sarif] [--fail-on <severity>] [--fail-on-unverified] [-q]
+vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json|--sarif] [--fail-on <severity>] [--fail-on-unverified] [--brand <path>] [-q]
 ```
 
 | Option | Default | Description |
@@ -113,9 +113,10 @@ vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json|
 | `--sarif` | off | emit SARIF 2.1.0 instead of markdown (mutually exclusive with `--json`); files are still saved |
 | `--fail-on <severity>` | off | exit `2` when any finding is at or above this severity, using the triage-adjusted severity |
 | `--fail-on-unverified` | off | exit `2` when triage flags any finding for manual review |
+| `--brand <path>` | — | branding JSON (`client`, `classification`, `logo`) for the report header |
 | `-q, --quiet` | off | suppress progress messages on stderr |
 
-Triages every finding (up to 4 in flight), then one synthesis call writes sections 1–5. The Markdown is printed to stdout before saving; files are still saved when `--json` or `--sarif` is used. Exit code is `1` if any finding failed triage or if saving failed; a policy violation exits `2` only when processing succeeded. `-q` never hides the policy line.
+Triages every finding (up to 4 in flight), then one synthesis call writes sections 1–5. The Markdown is printed to stdout before saving; files are still saved when `--json` or `--sarif` is used. Exit code is `1` if any finding failed triage or if saving failed; a policy violation exits `2` only when processing succeeded. `-q` never hides the policy line. `--brand branding.json` prepends a classification banner and client line to the Markdown and adds a banner plus an embedded logo to the HTML report; unknown keys are rejected.
 
 ```sh
 vapt report -f findings.json -s scope.json -c cve-cache -o report/

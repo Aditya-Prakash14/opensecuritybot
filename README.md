@@ -186,7 +186,7 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt init [-d <dir>]` | scaffold a workspace: `scope.json`, `cve-cache/`, `report/` |
 | `vapt workspace [list\|create\|use\|current]` | multi-engagement workspace management |
 | `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json\|--sarif] [--fail-on <severity>] [--fail-on-unverified] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`; `--sarif` emits SARIF 2.1.0; policy flags exit `2`) |
-| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json\|--sarif] [--fail-on <severity>] [--fail-on-unverified] [-q]` | compile full VAPT report (Markdown + HTML, or SARIF) |
+| `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json\|--sarif] [--fail-on <severity>] [--fail-on-unverified] [--brand <path>] [-q]` | compile full VAPT report (Markdown + HTML, or SARIF) |
 | `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [--fail-on <severity>] [--fail-on-new <severity>] [-q]` | compare baseline vs re-test findings (JSON/JSONL/ZAP/SARIF, remediation delta verification, policy gate) |
 | `vapt skills [--dir <dir>]` | list the reviewed scan skills and the audit knowledge packs |
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
