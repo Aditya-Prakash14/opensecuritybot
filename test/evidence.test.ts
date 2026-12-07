@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { addEvidence, loadEvidence, openEvidence, sealEvidence, verifyEvidence } from "../src/evidence.js";
+import { addEvidence, loadEvidence, openEvidence, sealEvidence, summarizeEvidence, verifyEvidence } from "../src/evidence.js";
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), "vapt-evidence-"));
 
@@ -79,6 +79,29 @@ test("evidence: add, list, verify, and tamper detection", { skip: process.platfo
 test("evidence: invalid engagement names are rejected", () => {
   assert.throws(() => addEvidence("../escape", ["x"], join(tmp(), "vault")), /invalid engagement name/);
   assert.throws(() => addEvidence(".hidden", ["x"], join(tmp(), "vault")), /invalid engagement name/);
+});
+
+test("evidence: summarizeEvidence reports ids and chain state, empty when no vault", () => {
+  const store = join(tmp(), "vault");
+  assert.equal(summarizeEvidence("none", store), "");
+  assert.equal(summarizeEvidence("../escape", store), "", "invalid names simply have no vault");
+
+  const dir = tmp();
+  const f = join(dir, "evidence.txt");
+  writeFileSync(f, "payload");
+  const f2 = join(dir, "evidence-2.txt");
+  writeFileSync(f2, "payload 2");
+  addEvidence("acme", [f, f2], store);
+  const summary = summarizeEvidence("acme", store);
+  assert.match(summary, /Evidence vault "acme": 2 sealed file\(s\), manifest chain intact/);
+  assert.match(summary, /ev-[0-9a-f]{12}/);
+  assert.match(summary, /vapt evidence verify -e acme/);
+
+  const manifest = join(store, "acme", "manifest.jsonl");
+  const lines = readFileSync(manifest, "utf8").split("\n");
+  lines[0] = lines[0]!.replace('"evidence.txt"', '"rewritten.txt"');
+  writeFileSync(manifest, lines.join("\n"));
+  assert.match(summarizeEvidence("acme", store), /manifest chain broken at line 2/);
 });
 
 test("evidence cli: add, list and verify against a temp store", () => {

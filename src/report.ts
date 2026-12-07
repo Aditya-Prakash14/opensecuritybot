@@ -216,7 +216,7 @@ async function synthesize(
     ? `\n\nThese findings could not be triaged (processing error) — list each under its severity flagged as "not triaged — processing error": ${failures.join("; ")}`
     : "";
   const methodologyNote = methodology
-    ? `Scan execution ledger — reproduce this verbatim in section 2 (Scope & Methodology), one bullet per step:\n\n${methodology}`
+    ? `Methodology notes (execution ledger and/or evidence vault) — reproduce verbatim in section 2 (Scope & Methodology), one bullet per line:\n\n${methodology}`
     : "";
   const messages: ChatMessage[] = [
     { role: "system", content: SYSTEM_PROMPT },

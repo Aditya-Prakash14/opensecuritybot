@@ -231,7 +231,7 @@ vapt evidence verify [-e <name>] [--store <dir>]
 | `list` | print the manifest entries |
 | `verify` | check the manifest hash chain and re-open every entry |
 
-Each file is sealed with a random 32-byte key generated on first use for that engagement and stored owner-only (0600) next to the ciphertext. Entries are recorded in a hash-chained `manifest.jsonl` like the scan ledger: editing, removing or inserting a line breaks the chain, and any ciphertext change fails the GCM authentication tag. `verify` exits `1` on a broken chain or a failed entry. The default store is `<VAPT_CONFIG_DIR>/evidence` (override with `--store` or `VAPT_EVIDENCE_DIR`); the engagement defaults to the active workspace. Losing `key.bin` makes its ciphertext unrecoverable — back the key up with the vault.
+Each file is sealed with a random 32-byte key generated on first use for that engagement and stored owner-only (0600) next to the ciphertext. Entries are recorded in a hash-chained `manifest.jsonl` like the scan ledger: editing, removing or inserting a line breaks the chain, and any ciphertext change fails the GCM authentication tag. `verify` exits `1` on a broken chain or a failed entry. The default store is `<VAPT_CONFIG_DIR>/evidence` (override with `--store` or `VAPT_EVIDENCE_DIR`); the engagement defaults to the active workspace. Losing `key.bin` makes its ciphertext unrecoverable — back the key up with the vault. When a vault exists for the active workspace, `vapt report` folds a summary (sealed ids + chain state) into the report's methodology section.
 
 ```sh
 vapt evidence add report/nmap.xml evidence/ -e acme
