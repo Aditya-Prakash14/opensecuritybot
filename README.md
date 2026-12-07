@@ -139,6 +139,22 @@ from Nuclei/ZAP/nmap. Targets are picked up from `target`, `host`, `url`, `endpo
 `alertRef`. Missing ids get `F-N` (collision-safe); duplicate ids are warned about; `raw`
 evidence over 8 KB is replaced with a placeholder.
 
+**Supported input formats**
+
+| Format | Detection | Notes |
+| --- | --- | --- |
+| Findings JSON | array or `{ "findings": [...] }` | the normalized shape documented above |
+| OWASP ZAP JSON | `site[].alerts[]` | severity parsed from `riskdesc` / `risk` |
+| Nuclei JSONL | one JSON object per line | `info.name` / `info.severity` are picked up |
+| SARIF 2.1.0 | `{ version, runs: [...] }` | any producer (Semgrep, CodeQL, Trivy, …) |
+
+SARIF results map `ruleId` → `template_id`, `message.text` → title, `level` (or a numeric
+`security-severity`) → severity, and `physicalLocation` → a path target with its line in
+`raw`. Relative source paths resolve against the current directory; `file://` URIs and
+Windows paths are handled. `logicalLocations` / `properties.url` carry network targets.
+Scanner `partialFingerprints` become stable `SARIF-…` ids so import → triage → export keeps
+one alert per finding.
+
 **3. Optionally fill `cve-cache/`** — NVD JSON files (NVD 2.0 shape or flat
 `{id, description, cvss}`). Files named `CVE-XXXX-XXXX.json` are indexed by name and read
 only when a finding references that CVE, so a full NVD-sized cache stays cheap.
@@ -153,7 +169,7 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt workspace [list\|create\|use\|current]` | multi-engagement workspace management |
 | `vapt triage -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--id <id>] [--json\|--sarif] [-q]` | triage findings (`--json` reuses `<dir>/triage-cache.json`; `--sarif` emits SARIF 2.1.0) |
 | `vapt report -f <findings> [-s <scope>] [-c <cache>] [-o <dir>] [--html] [--json\|--sarif] [-q]` | compile full VAPT report (Markdown + HTML, or SARIF) |
-| `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [-q]` | compare baseline vs re-test findings (remediation delta verification) |
+| `vapt diff -b <baseline> -c <current> [-s <scope>] [-o <file>] [--html] [--json] [-q]` | compare baseline vs re-test findings (JSON/JSONL/ZAP/SARIF, remediation delta verification) |
 | `vapt skills [--dir <dir>]` | list the reviewed scan skills and the audit knowledge packs |
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
 | `vapt audit <path> [-t <target>] [-k <packs>] [-o <dir>] [--ledger <path>] [--max-bytes <n>] [--chunk-bytes <n>] [-q]` | audit local source code against the reviewed attack classes and write candidate findings |
@@ -424,7 +440,8 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 | `src/sarif.ts` | SARIF 2.1.0 export (rules, levels, fingerprints, triage properties) |
 | `src/verify.ts` | schema validation, CVE cross-check |
 | `src/scope-guard.ts` | scope matching and pre-LLM filtering |
-| `src/findings.ts` | findings loading/normalization, id handling, scanner parsers (ZAP/Nuclei), deduplication |
+| `src/findings.ts` | findings loading/normalization, id handling, scanner parsers (ZAP/Nuclei/SARIF), deduplication |
+| `src/sarif-import.ts` | SARIF 2.1.0 → normalized findings (rules, locations, fingerprints) |
 | `src/diff.ts` | remediation delta comparison and reporting (Markdown + HTML) |
 | `src/workspace.ts` | multi-engagement workspace management and path resolution |
 | `src/cve-cache.ts` | lazy NVD cache index, on-demand NVD 2.0 API fetching |
@@ -443,7 +460,7 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 ## Tests
 
 ```sh
-npm test        # 106 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
+npm test        # 111 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
                 # auto-fetch, verify, findings parsing/dedup/evidence capping, report + HTML,
                 # retry/timeout (incl. stalled streams), prompt-data escaping, streaming, config,
                 # diff (fail-closed scope), Anthropic messages, workspace, scan skills,

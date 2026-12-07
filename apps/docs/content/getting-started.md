@@ -7,7 +7,7 @@ opensecuritybot (command: `vapt`) is a local CLI that sits between your scanners
 
 ## What it does
 
-- Loads and normalizes findings: JSON arrays, `{ "findings": [...] }`, OWASP ZAP exports, Nuclei JSONL.
+- Loads and normalizes findings: JSON arrays, `{ "findings": [...] }`, OWASP ZAP exports, Nuclei JSONL and SARIF 2.1.0.
 - Filters findings against `scope.json` before any LLM call. Out-of-scope findings are skipped, never sent.
 - Triages each finding: true/false-positive call, adjusted severity, OWASP Top 10 (2021) mapping.
 - Verifies programmatic replies: schema validation plus a CVE cross-check against the local cache (see [Verification](../verification/)).
@@ -134,8 +134,9 @@ Accepted formats:
 - `{ "findings": [ ... ] }`.
 - An OWASP ZAP JSON export (`site[].alerts[]`); severity is parsed from `riskdesc`/`risk`.
 - Nuclei JSONL — one JSON object per line; `info.name` and `info.severity` are picked up.
+- A SARIF 2.1.0 log from any producer (Semgrep, CodeQL, Trivy, …). `ruleId` becomes `template_id`, `message.text` the title, `level` (or a numeric `security-severity`) the severity, and `physicalLocation` the path target with its line in `raw`. Relative paths resolve against the current directory; `file://` URIs and Windows paths are handled. Network targets come from `logicalLocations` or `properties.url`. Scanner `partialFingerprints` become stable `SARIF-…` ids.
 
-Targets are read from `target`, `host`, `url`, `endpoint`, `matched_at`, `matchedAt`, `matched-at` or `asset`. Ids come from `id`, `findingId`, `template_id`, `template-id`, `_id`, `alertRef` or `pluginId`; entries without an id get `F-1`, `F-2`, … in a way that never collides with ids already present. Entries without a target are skipped with a note on stderr; duplicate ids are warned about. Bulk evidence under `raw` over 8 KB is replaced with a placeholder before anything reaches a prompt.
+Targets are read from `target`, `host`, `url`, `endpoint`, `matched_at`, `matchedAt`, `matched-at` or `asset`. Ids come from `id`, `findingId`, `template_id`, `template-id`, `_id`, `alertRef` or `pluginId`; entries without an id get `F-1`, `F-2`, … in a way that never collides with ids already present. Entries without a target are skipped with a note on stderr; duplicate ids are warned about. Bulk evidence under `raw` over 8 KB is replaced with a placeholder before anything reaches a prompt. A SARIF log whose results all lack a usable target is rejected rather than silently loading zero findings.
 
 `triage` and `report` accept comma-separated paths for `-f`.
 
