@@ -160,6 +160,7 @@ evidence over 8 KB is replaced with a placeholder.
 | Findings JSON | array or `{ "findings": [...] }` | the normalized shape documented above |
 | OWASP ZAP JSON | `site[].alerts[]` | severity parsed from `riskdesc` / `risk` |
 | Trivy JSON | `SchemaVersion` + `Results[]` | vulnerabilities + failed misconfigurations; container findings key on the image |
+| ffuf JSON | `commandline` + `results[]` | content-discovery hits as informational findings (URL, status, size, fuzzed input) |
 | Nuclei JSONL | one JSON object per line | `info.name` / `info.severity` are picked up |
 | SARIF 2.1.0 | `{ version, runs: [...] }` | any producer (Semgrep, CodeQL, Trivy, …) |
 

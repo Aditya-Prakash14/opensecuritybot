@@ -276,6 +276,45 @@ test("findings: parses Trivy JSON reports (vulnerabilities, failed misconfigurat
   assert.throws(() => loadFindings(clean), /no vulnerabilities or failed misconfigurations/);
 });
 
+test("findings: parses ffuf JSON content-discovery output", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vapt-ffuf-"));
+  const file = join(dir, "ffuf.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      commandline: "ffuf -u https://app.example.com/FUZZ -w words.txt -of json",
+      time: "2026-01-01T00:00:00Z",
+      results: [
+        {
+          input: { FUZZ: "admin" },
+          position: 1,
+          status: 200,
+          length: 4211,
+          words: 120,
+          lines: 44,
+          "content-type": "text/html",
+          url: "https://app.example.com/admin",
+          duration: 1000,
+        },
+        { input: { FUZZ: ".git/config" }, status: 403, length: 276, url: "https://app.example.com/.git/config" },
+        { input: { FUZZ: "missing" }, status: 404 },
+      ],
+    }),
+  );
+  const res = loadFindings(file);
+  assert.equal(res.findings.length, 2);
+  assert.equal(res.findings[0]!.target, "https://app.example.com/admin");
+  assert.equal(res.findings[0]!.title, "HTTP 200 (4211 bytes) · text/html");
+  assert.equal(res.findings[0]!.severity, "info");
+  assert.equal(res.findings[0]!.tool, "ffuf");
+  assert.match(String(res.findings[0]!.description), /FUZZ=admin/);
+  assert.equal((res.findings[1]!.raw as Record<string, unknown>).status, 403);
+
+  const empty = join(dir, "empty.json");
+  writeFileSync(empty, JSON.stringify({ commandline: "ffuf -u x -w y", results: [] }));
+  assert.throws(() => loadFindings(empty), /ffuf output has no results/);
+});
+
 test("findings: oversized evidence is capped and not duplicated at the top level", () => {
   const dir = mkdtempSync(join(tmpdir(), "vapt-cap-"));
   const file = join(dir, "findings.json");
