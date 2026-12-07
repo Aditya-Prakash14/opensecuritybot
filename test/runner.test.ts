@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -194,4 +194,38 @@ test("defaultExec: missing binary resolves with null exitCode and never rejects"
   assert.equal(res.exitCode, null);
   assert.equal(res.stdout, "");
   assert.match(res.stderr, /ENOENT/);
+});
+
+test("runner: a plugin normalizer parses a custom tool's output", async () => {
+  const dir = tmpdirPath();
+  const pluginDir = join(dir, "plugins");
+  mkdirSync(pluginDir, { recursive: true });
+  writeFileSync(
+    join(pluginDir, "acme.mjs"),
+    'export default { normalizers: { "acme-scanner": (output, fallback) => output.trim().split("\\n").filter(Boolean).map((line) => ({ target: fallback, title: line })) } };\n',
+  );
+  const prev = process.env.VAPT_PLUGINS_DIR;
+  process.env.VAPT_PLUGINS_DIR = pluginDir;
+  try {
+    const skill: Skill = { ...SKILL, steps: [{ tool: "httpx", args: ["-u", "{{target}}"] }], parsers: ["acme-scanner"] };
+    const { exec } = stubExec({ httpx: { exitCode: 0, stdout: "found one\nfound two", stderr: "" } });
+    const res = await runSkill(opts(dir, { skill }), exec);
+    assert.equal(res.findingsCount, 2);
+    const findings = JSON.parse(readFileSync(res.findingsPath!, "utf8"));
+    assert.deepEqual(
+      findings.map((f: { title: string }) => f.title),
+      ["found one", "found two"],
+    );
+    assert.equal(findings[0].target, TARGET);
+  } finally {
+    if (prev === undefined) delete process.env.VAPT_PLUGINS_DIR;
+    else process.env.VAPT_PLUGINS_DIR = prev;
+  }
+});
+
+test("runner: an unknown parser fails with a clear error", async () => {
+  const dir = tmpdirPath();
+  const skill: Skill = { ...SKILL, steps: [{ tool: "httpx", args: ["-u", "{{target}}"] }], parsers: ["nope-parser"] };
+  const { exec } = stubExec({ httpx: { exitCode: 0, stdout: "x", stderr: "" } });
+  await assert.rejects(() => runSkill(opts(dir, { skill }), exec), /unknown normalizer "nope-parser"/);
 });

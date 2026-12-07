@@ -137,7 +137,22 @@ Validation rules applied at load time:
 - `appliesTo` is a non-empty array of `url`, `host`, `ip`.
 - `risk` is `passive` or `active`.
 - `steps` is a non-empty array; each step has a `tool` from the allowlist, an array of string `args` containing only `{{target}}` as a placeholder, and an optional positive `timeoutMs`.
-- `parsers` is a non-empty array of `httpx-jsonl`, `nuclei-jsonl`, `nmap-grepable`. The count must equal the number of steps: parser *i* normalizes step *i*.
+- `parsers` is a non-empty array of `httpx-jsonl`, `nuclei-jsonl`, `nmap-grepable`, or a plugin name from `VAPT_PLUGINS_DIR` (below). The count must equal the number of steps: parser *i* normalizes step *i*.
+
+## Third-party normalizers (plugins)
+
+A step's parser can come from a plugin instead of the built-ins. `VAPT_PLUGINS_DIR` points at a directory of reviewed ESM modules; each file default-exports named normalizers:
+
+```js
+// acme-scanner.mjs
+export default {
+  normalizers: {
+    "acme-scanner": (stdout, fallbackTarget) => [{ target: fallbackTarget, title: "…" }],
+  },
+};
+```
+
+A skill then declares `"parsers": ["acme-scanner"]` for the matching step. The same stance as skills applies: **plugins are code, not configuration** — they run with your process privileges, so read them before pointing `VAPT_PLUGINS_DIR` at them. Built-in names cannot be shadowed, a duplicate name across files is an error, and a broken plugin fails the scan with the file name instead of silently changing output.
 
 ## Honest limits
 

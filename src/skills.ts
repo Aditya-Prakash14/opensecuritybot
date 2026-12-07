@@ -108,8 +108,11 @@ function validateSkill(raw: unknown, file: string): Skill {
   if (!Array.isArray(rawParsers) || rawParsers.length === 0) throw new Error(`${file}: parsers must be a non-empty array`);
   const parsers: string[] = [];
   for (const parser of rawParsers as unknown[]) {
-    if (typeof parser !== "string" || !(NORMALIZERS as readonly string[]).includes(parser)) {
-      throw new Error(`${file}: unknown parser "${String(parser)}" (allowed: ${NORMALIZERS.join(", ")})`);
+    // Built-ins, or a plugin name resolved at scan time from VAPT_PLUGINS_DIR (reviewed ESM modules).
+    if (typeof parser !== "string" || !((NORMALIZERS as readonly string[]).includes(parser) || /^[a-z][a-z0-9-]{1,40}$/.test(parser))) {
+      throw new Error(
+        `${file}: invalid parser "${String(parser)}" — a built-in (${NORMALIZERS.join(", ")}) or a plugin name from VAPT_PLUGINS_DIR`,
+      );
     }
     parsers.push(parser);
   }

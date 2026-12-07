@@ -304,6 +304,7 @@ Environment variables take precedence over the config file. A `.env` in the curr
 | `VAPT_NVD_MAX` | `25` | maximum CVEs prefetched per run; `0` disables |
 | `VAPT_NVD_DELAY_MS` | `6000`, or `700` with `VAPT_NVD_API_KEY` | wait between NVD requests |
 | `VAPT_SKILLS_DIR` | bundled `skills/` | replaces the scan-skills and audit-knowledge directory root |
+| `VAPT_PLUGINS_DIR` | — | extra normalizer plugins for scan skills (reviewed ESM modules — see Scan Skills) |
 | `VAPT_AUDIT_DIR` | `<VAPT_SKILLS_DIR>/audit` | replaces the audit knowledge directory |
 | `VAPT_WORKSPACES_ROOT` | `<VAPT_CONFIG_DIR>/workspaces` | workspace root |
 | `VAPT_REPORT_MAX_PROMPT_TOKENS` | `120000` | synthesis prompt size warning; `0` disables the check |

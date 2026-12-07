@@ -218,9 +218,9 @@ code scanning, and a red/green PR gate — with zero local install.
 
 ### 4. Reviewed plugin loading
 
-- [ ] `VAPT_PLUGINS_DIR` for third-party normalizers/skills — same stance as scan skills:
+- [x] `VAPT_PLUGINS_DIR` for third-party normalizers/skills — same stance as scan skills:
       reviewed code, not configuration; document the review requirement
-- [ ] Loader with clear errors; loader tests
+- [x] Loader with clear errors; loader tests
 
 ---
 
