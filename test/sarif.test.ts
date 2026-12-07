@@ -92,6 +92,11 @@ test("sarif: export carries rules, triage properties, locations and stable finge
     flaggedForManualReview: false,
   });
   assert.ok(run.results[0]!.locations[0]!.logicalLocations);
+  assert.equal(
+    (run.results[0]!.locations[0]!.physicalLocation as { artifactLocation: { uri: string } }).artifactLocation.uri,
+    "https://app.example.com/admin",
+    "code scanning requires a physical location: network targets anchor on the URL itself",
+  );
   assert.equal((run.results[2]!.locations[0]!.physicalLocation as { artifactLocation: { uri: string } }).artifactLocation.uri, "src/a.ts");
   assert.equal((run.results[2]!.locations[0]!.physicalLocation as { region: { startLine: number } }).region.startLine, 42);
   assert.equal(run.invocations[0]!.executionSuccessful, false);

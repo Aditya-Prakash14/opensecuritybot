@@ -394,10 +394,12 @@ the structured triage cards (or JSON/SARIF when requested) instead of the stream
 
 SARIF export keeps one rule per template/tool, maps triage-adjusted severity to
 `error`/`warning`/`note`, and writes a stable `partialFingerprints` hash per finding so
-re-uploads update an alert instead of opening a new one. Network targets land in
-`logicalLocations`; source findings with a `file`/`line` in `raw` (such as `vapt audit`)
-land in `physicalLocation` with a region. Triage verdict, confidence, adjusted severity,
-OWASP category and the manual-review flag travel as result properties.
+re-uploads update an alert instead of opening a new one. Network targets anchor on the
+target URL as the `physicalLocation` artifact URI — code scanning requires one location
+per result — and are repeated in `logicalLocations`; source findings with a `file`/`line`
+in `raw` (such as `vapt audit`) land in `physicalLocation` with a region. Triage verdict,
+confidence, adjusted severity, OWASP category and the manual-review flag travel as result
+properties.
 
 ## Configuration
 

@@ -109,8 +109,8 @@ spike itself.
         (critical/high → `error`, medium → `warning`, low/info → `note`)
   - [x] `properties`: triage verdict, confidence, adjustedSeverity, OWASP category
   - [x] `partialFingerprints` (stable hash of finding signature) so code scanning dedupes
-  - [x] Network findings: target URL in `logicalLocations` / `properties` (URLs are not
-        files; keep a documented convention)
+  - [x] Network findings: target URL as the `physicalLocation` artifact URI (code
+        scanning requires one location per result) and in `logicalLocations` / `properties`
 - [x] CLI: `vapt triage --sarif` and `vapt report --sarif` (stdout only, like `--json`)
 - [x] Tests: structural SARIF assertions (zero-dep walk), severity mapping, fingerprint stability
 - [x] Docs: `cli-reference` + `reports` pages
