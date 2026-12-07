@@ -306,7 +306,7 @@ Environment variables take precedence over the config file. A `.env` in the curr
 | `VAPT_SKILLS_DIR` | bundled `skills/` | replaces the scan-skills and audit-knowledge directory root |
 | `VAPT_AUDIT_DIR` | `<VAPT_SKILLS_DIR>/audit` | replaces the audit knowledge directory |
 | `VAPT_WORKSPACES_ROOT` | `<VAPT_CONFIG_DIR>/workspaces` | workspace root |
-| `VAPT_REPORT_MAX_PROMPT_TOKENS` | `120000` | synthesis prompt size warning; `0` disables the check |
+| `VAPT_REPORT_MAX_PROMPT_TOKENS` | `120000` | synthesis budget; above it severity groups are summarized first and the report is assembled from them (map-reduce); `0` disables chunking |
 
 ## Output contract
 

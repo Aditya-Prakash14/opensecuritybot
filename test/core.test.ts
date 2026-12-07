@@ -10,7 +10,7 @@ import { fetchNvdCve, findCveIds, loadCveCache } from "../src/cve-cache.js";
 import { compareFindings, renderDiffHtml, renderDiffMarkdown } from "../src/diff.js";
 import { deduplicateFindings, loadFindings } from "../src/findings.js";
 import { buildLlmRequest, chat, chatStream, estimateMessageTokens, estimateTokens, parseJsonLoose } from "../src/llm.js";
-import { buildReport, renderReportHtml, triageConcurrency } from "../src/report.js";
+import { buildReport, planSynthesisChunks, renderReportHtml, triageConcurrency } from "../src/report.js";
 import { isInScope, scopeEntries } from "../src/scope-guard.js";
 import { slashCompleter } from "../src/session.js";
 import { triageFindingJson } from "../src/triage.js";
@@ -590,6 +590,58 @@ test("report: triage concurrency follows VAPT_CONCURRENCY with sane bounds", () 
     if (before === undefined) delete process.env.VAPT_CONCURRENCY;
     else process.env.VAPT_CONCURRENCY = before;
   }
+});
+
+test("report: planSynthesisChunks groups by severity and splits oversized groups", () => {
+  const triageFor = (id: string, severity: string) => ({
+    findingId: id,
+    triage: { isLikelyTruePositive: true, reasoning: "r", adjustedSeverity: severity, owaspCategory: null },
+    explanation: "e",
+    remediation: { summary: "s", steps: [], references: [] },
+    confidence: "high",
+    flaggedForManualReview: false,
+  });
+  const pairs = [
+    { finding: { id: "A", target: "t" } as Finding, result: triageFor("A", "low") },
+    { finding: { id: "B", target: "t" } as Finding, result: triageFor("B", "high") },
+    { finding: { id: "C", target: "t" } as Finding, result: triageFor("C", "high") },
+  ];
+
+  assert.equal(planSynthesisChunks(pairs, 0), null, "chunking off disables the planner");
+  const grouped = planSynthesisChunks(pairs, 1_000_000)!;
+  assert.deepEqual(
+    grouped.map((c) => c.severity),
+    ["high", "low"],
+    "severity-descending groups",
+  );
+  assert.deepEqual(
+    grouped[0]!.findings.map((f) => f.id),
+    ["B", "C"],
+  );
+  assert.equal(planSynthesisChunks(pairs, 1)!.length, 3, "a budget smaller than any chunk bisects down to single findings");
+});
+
+test("report: an over-budget synthesis summarizes groups, then assembles from summaries", async (t) => {
+  process.env.VAPT_LLM_MODEL = "stub";
+  process.env.VAPT_REPORT_MAX_PROMPT_TOKENS = "1";
+  t.after(() => delete process.env.VAPT_REPORT_MAX_PROMPT_TOKENS);
+  const { prompts, restore } = stubFetch((p) => {
+    if (p.includes("Compose the full VAPT report")) return "REPORT MD";
+    if (p.includes("Summarize these already-triaged")) return "SUMMARY BLOCK";
+    const base = JSON.parse(VALID_TRIAGE);
+    base.triage.adjustedSeverity = p.includes('"id": "F-A"') ? "high" : "low";
+    return JSON.stringify(base);
+  });
+  t.after(restore);
+
+  const out = await buildReport([makeFinding("F-A"), makeFinding("F-B")], { scope: { targets: ["example.com"] }, cache: new Map() });
+  assert.ok(out.markdown.startsWith("REPORT MD"));
+  const summaryCalls = prompts.filter((p) => p.includes("Summarize these already-triaged"));
+  assert.equal(summaryCalls.length, 2, "one summary call per severity group");
+  const finals = prompts.filter((p) => p.includes("Compose the full VAPT report"));
+  assert.equal(finals.length, 1);
+  assert.ok(finals[0]!.includes("SUMMARY BLOCK"), "the reduction assembles from the summaries");
+  assert.ok(finals[0]!.includes("triage-summaries"));
 });
 
 test("report: markdownToHtml and renderReportHtml output styled HTML report", () => {

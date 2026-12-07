@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DATA_RULE, dataTag, SYSTEM_PROMPT } from "./agent-prompt.js";
 import { findCveIds } from "./cve-cache.js";
+import { severityRank } from "./findings.js";
 import { type ChatMessage, chat, estimateMessageTokens, llmIdentity } from "./llm.js";
 import { type TriageCtx, triageFindingJson } from "./triage.js";
 import type { CveEntry, Finding, TriageResult } from "./types.js";
@@ -207,12 +208,15 @@ async function synthesize(
   methodology?: string,
 ): Promise<string> {
   log?.(`synthesizing report from ${results.length} triage result(s)`);
-  const compact = findings.map(({ raw: _raw, ...rest }) => rest); // the report must not carry evidence
+  const compact = findings.map(compactFinding); // the report must not carry evidence
   const entries = findCveIds(JSON.stringify({ findings: compact, results }))
     .map((id) => ctx.cache.get(id))
     .filter((e): e is CveEntry => Boolean(e));
   const failureNote = failures.length
     ? `\n\nThese findings could not be triaged (processing error) — list each under its severity flagged as "not triaged — processing error": ${failures.join("; ")}`
+    : "";
+  const methodologyNote = methodology
+    ? `Scan execution ledger — reproduce this verbatim in section 2 (Scope & Methodology), one bullet per step:\n\n${methodology}`
     : "";
   const messages: ChatMessage[] = [
     { role: "system", content: SYSTEM_PROMPT },
@@ -222,9 +226,7 @@ async function synthesize(
         "Compose the full VAPT report (REPORT MODE structure, sections 1-5) from the pre-computed triage results below. Use them as the substance of section 3 — do not re-triage. Group findings by severity.",
         "Markdown only. No exploit payloads, no raw traffic, no credentials — state that evidence is held in a separate access-controlled evidence log instead.",
         DATA_RULE + failureNote,
-        methodology
-          ? `Scan execution ledger — reproduce this verbatim in section 2 (Scope & Methodology), one bullet per step:\n\n${methodology}`
-          : "",
+        methodologyNote,
         dataTag("scope", ctx.scope),
         dataTag("findings", compact),
         dataTag("triage-results", results),
@@ -234,16 +236,99 @@ async function synthesize(
         .join("\n\n"),
     },
   ];
-  // One call carries every result — warn before the provider truncates or rejects it.
+
+  // One call carries every result; over budget, map-reduce automatically instead of warning.
   const maxTokens = Number(process.env.VAPT_REPORT_MAX_PROMPT_TOKENS ?? 120_000);
   const estimated = estimateMessageTokens(messages);
   if (maxTokens > 0 && estimated > maxTokens) {
-    log?.(
-      `warn: synthesis prompt is ~${estimated} tokens (limit ${maxTokens}) — may exceed the model context; raise VAPT_REPORT_MAX_PROMPT_TOKENS or split the engagement`,
+    const byId = new Map(findings.map((f) => [f.id, f]));
+    const pairs = results
+      .map((r) => ({ finding: byId.get(r.findingId), result: r }))
+      .filter((p): p is { finding: Finding; result: TriageResult } => Boolean(p.finding));
+    const chunks = planSynthesisChunks(pairs, maxTokens) ?? [];
+    log?.(`synthesis prompt is ~${estimated} tokens (limit ${maxTokens}) — summarizing ${chunks.length} group(s) first`);
+    const summaries: string[] = [];
+    for (const chunk of chunks) {
+      log?.(`summarizing ${chunk.severity} — ${chunk.findings.length} finding(s)`);
+      summaries.push((await chat(mapMessages(chunk))).trim());
+    }
+    const reduced: ChatMessage[] = [
+      { role: "system", content: SYSTEM_PROMPT },
+      {
+        role: "user",
+        content: [
+          "Compose the full VAPT report (REPORT MODE structure, sections 1-5) from the per-severity summaries of already-triaged findings below. Use them as the substance of section 3 — do not re-triage, keep every finding id, and do not invent findings.",
+          "Markdown only. No exploit payloads, no raw traffic, no credentials — state that evidence is held in a separate access-controlled evidence log instead.",
+          DATA_RULE + failureNote,
+          methodologyNote,
+          dataTag("scope", ctx.scope),
+          dataTag("triage-summaries", summaries),
+          dataTag("cve-cache", entries),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      },
+    ];
+    return (await chat(reduced)).trim();
+  }
+  return (await chat(messages)).trim();
+}
+
+/** The report must never carry evidence: `raw` and bulk fields are stripped before any prompt. */
+const compactFinding = ({ raw: _raw, ...rest }: Finding): Finding => rest as Finding;
+
+/** One severity group of triaged findings small enough to summarize in a single call. */
+export interface SynthesisChunk {
+  severity: string;
+  findings: Finding[];
+  results: TriageResult[];
+}
+
+function mapMessages(chunk: SynthesisChunk): ChatMessage[] {
+  return [
+    { role: "system", content: SYSTEM_PROMPT },
+    {
+      role: "user",
+      content: [
+        `Summarize these already-triaged ${chunk.severity} findings into one compact markdown block for a VAPT report: per finding, its id, verdict, adjusted severity, OWASP category, the explanation and the remediation steps. Do not invent findings; do not add a report title.`,
+        "Markdown only. No exploit payloads, no raw traffic, no credentials.",
+        dataTag("findings", chunk.findings.map(compactFinding)),
+        dataTag("triage-results", chunk.results),
+      ].join("\n\n"),
+    },
+  ];
+}
+
+/**
+ * Map phase for an over-budget synthesis: severity-descending groups, bisecting the
+ * largest until every chunk fits the budget. A single finding over budget stays as-is —
+ * the provider may still accept it, and the loop must terminate.
+ */
+export function planSynthesisChunks(pairs: Array<{ finding: Finding; result: TriageResult }>, maxTokens: number): SynthesisChunk[] | null {
+  if (maxTokens <= 0 || pairs.length === 0) return null;
+  const groups = new Map<string, SynthesisChunk>();
+  for (const { finding, result } of pairs) {
+    const severity = result.triage.adjustedSeverity;
+    const group = groups.get(severity) ?? { severity, findings: [], results: [] };
+    group.findings.push(finding);
+    group.results.push(result);
+    groups.set(severity, group);
+  }
+  const chunks = [...groups.values()].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
+  const overBudget = (chunk: SynthesisChunk): boolean => estimateMessageTokens(mapMessages(chunk)) > maxTokens;
+  for (let guard = 0; guard < 100; guard++) {
+    const index = chunks.findIndex((c) => c.findings.length >= 2 && overBudget(c));
+    if (index < 0) break;
+    const big = chunks[index]!;
+    const mid = Math.ceil(big.findings.length / 2);
+    chunks.splice(
+      index,
+      1,
+      { severity: big.severity, findings: big.findings.slice(0, mid), results: big.results.slice(0, mid) },
+      { severity: big.severity, findings: big.findings.slice(mid), results: big.results.slice(mid) },
     );
   }
-  const content = await chat(messages);
-  return content.trim();
+  return chunks;
 }
 
 /** Simple markdown-to-HTML converter with zero external dependencies. */
