@@ -53,6 +53,12 @@ export const DOCS = [
     section: "Guides",
     description: "Turn any SARIF 2.1.0 log into scope-filtered triage and a report.",
   },
+  {
+    slug: "ollama-local-model-setup",
+    title: "Local models (Ollama)",
+    section: "Guides",
+    description: "Run triage fully offline with an OpenAI-compatible local model.",
+  },
   { slug: "cli-reference", title: "CLI reference", section: "Reference", description: "Every command, flag and environment variable." },
   {
     slug: "agent-integration",
