@@ -500,7 +500,7 @@ rendered from the repo root so they cannot drift. GitHub Pages deploys on every 
 ## Tests
 
 ```sh
-npm test        # 114 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
+npm test        # 118 tests: scope (incl. IPv6 CIDR, path targets, exclusions/window), cache + NVD
                 # auto-fetch, verify, findings parsing/dedup/evidence capping, report + HTML,
                 # retry/timeout (incl. stalled streams), prompt-data escaping, streaming, config,
                 # diff (fail-closed scope), Anthropic messages, workspace, scan skills,

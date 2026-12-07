@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { DATA_RULE, dataTag, SYSTEM_PROMPT } from "./agent-prompt.js";
@@ -78,6 +78,15 @@ export function parseSessionState(raw: any): { results: [string, TriageResult][]
   ) as ChatMessage[];
   dropped += raw.history.length - history.length;
   return { results, history: history.map(({ role, content }) => ({ role, content })), dropped };
+}
+
+/** Saved session state can hold sensitive triage output: keep it owner-only (0600). */
+export function writeSessionState(
+  path: string,
+  payload: { savedAt: string; results: [string, TriageResult][]; history: ChatMessage[] },
+): void {
+  writeFileSync(path, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(path, 0o600); // an existing file keeps its old mode unless we chmod
 }
 
 /** Interactive Claude-Code-style session: welcome card, slash commands, streamed answers. */
@@ -234,7 +243,7 @@ async function handleCommand(line: string, state: SessionState, opts: SessionOpt
           results: [...state.results.entries()],
           history: state.history,
         };
-        writeFileSync(targetPath, `${JSON.stringify(payload, null, 2)}\n`);
+        writeSessionState(targetPath, payload);
         process.stdout.write(`${green(`saved session state (${state.results.size} result(s)) to ${targetPath}`)}\n`);
       } catch (e) {
         process.stderr.write(`${red(`failed to save session: ${(e as Error).message}`)}\n`);
