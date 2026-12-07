@@ -174,6 +174,31 @@ only when a finding references that CVE, so a full NVD-sized cache stays cheap.
 | `vapt scan --skill <name> --target <scope entry> [-s <scope>] [-o <dir>] [--ledger <path>] [--dry-run] [--yes] [-q]` | run a scope-pinned scan skill and write normalized findings |
 | `vapt audit <path> [-t <target>] [-k <packs>] [-o <dir>] [--ledger <path>] [--max-bytes <n>] [--chunk-bytes <n>] [-q]` | audit local source code against the reviewed attack classes and write candidate findings |
 
+## CI (GitHub Actions)
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: Aditya-Prakash14/opensecuritybot@v0.7.0
+    env:
+      VAPT_LLM_BASE_URL: https://api.openai.com/v1
+      VAPT_LLM_MODEL: gpt-4.1-mini
+      VAPT_LLM_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    with:
+      findings: findings.json
+      scope: scope.json
+      fail-on: high
+      sarif: "true"
+```
+
+The action triages, fails the job on severity (exit `2`), and uploads SARIF to code
+scanning. Inputs: `findings`, `scope`, `fail-on`, `sarif`, `args`. See the
+[CI guide](https://opensecuritybot.vercel.app/docs/ci/) for the full workflow and behavior.
+
 ## Scan skills
 
 A **skill** is a reviewed, declarative playbook — not an LLM-generated command. The model

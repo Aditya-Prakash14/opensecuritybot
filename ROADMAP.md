@@ -136,12 +136,12 @@ spike itself.
 
 ### 4. GitHub Action
 
-- [ ] `action.yml` (composite): inputs `findings`, `scope`, `fail-on`, `sarif`, `args`;
+- [x] `action.yml` (composite): inputs `findings`, `scope`, `fail-on`, `sarif`, `args`;
       steps: setup-node → `npx opensecuritybot triage` → `codeql-action/upload-sarif`
       (only when findings are present)
-- [ ] Dogfood workflow in this repo: run on PR label / manual dispatch against a synthetic
+- [x] Dogfood workflow in this repo: run on PR label / manual dispatch against a synthetic
       `examples/` engagement
-- [ ] Docs: a "CI" page with a copy-paste workflow
+- [x] Docs: a "CI" page with a copy-paste workflow
 
 ### 5. Docker image
 

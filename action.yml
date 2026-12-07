@@ -1,0 +1,101 @@
+name: opensecuritybot
+description: Triage scanner findings with an LLM and upload the result to GitHub code scanning
+author: Aditya Prakash
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  findings:
+    description: Findings file (JSON, JSONL, ZAP JSON or SARIF 2.1.0)
+    required: false
+    default: findings.json
+  scope:
+    description: Confirmed scope file; anything outside it is dropped before any LLM call
+    required: false
+    default: scope.json
+  fail-on:
+    description: Exit 2 when a finding is at or above this severity (critical, high, medium, low, info); empty disables the gate
+    required: false
+    default: high
+  sarif:
+    description: Write SARIF 2.1.0 and upload it to code scanning
+    required: false
+    default: "true"
+  args:
+    description: Extra arguments appended to `vapt triage` (for example `--fail-on-unverified`)
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: Triage exit code (0 ok, 1 processing failure, 2 policy violation)
+    value: ${{ steps.triage.outputs.exit-code }}
+  sarif-file:
+    description: SARIF file path, when sarif is true
+    value: ${{ runner.temp }}/vapt.sarif
+
+runs:
+  using: composite
+  steps:
+    - name: Use Node.js 22
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+
+    - name: Triage
+      id: triage
+      shell: bash
+      env:
+        INPUT_FINDINGS: ${{ inputs.findings }}
+        INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF: ${{ inputs.sarif }}
+        INPUT_ARGS: ${{ inputs.args }}
+        SARIF_PATH: ${{ runner.temp }}/vapt.sarif
+      run: |
+        # A locally installed copy (pinned in package.json) wins over latest from npm.
+        if [ -f "$GITHUB_WORKSPACE/node_modules/opensecuritybot/dist/cli.js" ]; then
+          cli=(node "$GITHUB_WORKSPACE/node_modules/opensecuritybot/dist/cli.js")
+        else
+          cli=(npx --yes opensecuritybot@latest)
+        fi
+
+        args=(triage -f "$INPUT_FINDINGS" -s "$INPUT_SCOPE")
+        if [ -n "$INPUT_FAIL_ON" ]; then args+=(--fail-on "$INPUT_FAIL_ON"); fi
+        if [ "$INPUT_SARIF" = "true" ]; then args+=(--sarif); fi
+        read -r -a extra <<< "$INPUT_ARGS" || true
+
+        # Capture the exit code so SARIF can still be uploaded, then propagate it below.
+        set +e
+        if [ "$INPUT_SARIF" = "true" ]; then
+          "${cli[@]}" "${args[@]}" "${extra[@]}" > "$SARIF_PATH"
+        else
+          "${cli[@]}" "${args[@]}" "${extra[@]}"
+        fi
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Check SARIF output
+      id: check
+      if: always()
+      shell: bash
+      env:
+        SARIF_PATH: ${{ runner.temp }}/vapt.sarif
+      run: |
+        if [ -s "$SARIF_PATH" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Upload SARIF
+      if: inputs.sarif == 'true' && steps.check.outputs.present == 'true'
+      uses: github/codeql-action/upload-sarif@bf58c2ac1f8060aa73f1225f461c80391348076a # v4
+      with:
+        sarif_file: ${{ runner.temp }}/vapt.sarif
+        category: opensecuritybot
+
+    - name: Propagate triage exit code
+      if: always()
+      shell: bash
+      run: |
+        code="${{ steps.triage.outputs.exit-code }}"
+        exit "${code:-1}"
