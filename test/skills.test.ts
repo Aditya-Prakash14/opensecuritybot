@@ -121,6 +121,15 @@ test("skills: invalid skill files throw with file name and reason", () => {
   assert.throws(() => loadSkills(join(tmpdir(), "vapt-skills-missing-dir")), /not found or unreadable/, "missing dir");
 });
 
+test("skills: plugin-shaped parser names pass validation, garbage does not", () => {
+  const ok = loadSkills(writeSkillDir({ "plugin.json": { ...VALID_SKILL, parsers: ["acme-scanner"] } }));
+  assert.deepEqual(ok[0]!.parsers, ["acme-scanner"]);
+  assert.throws(
+    () => loadSkills(writeSkillDir({ "bad.json": { ...VALID_SKILL, parsers: ["Not Valid!"] } })),
+    /bad\.json: invalid parser "Not Valid!"/,
+  );
+});
+
 test("skills: getSkill resolves exact names and lists available ones", () => {
   assert.equal(getSkill("service-discovery", "skills").steps[0]!.tool, "nmap");
   assert.throws(() => getSkill("missing", "skills"), /unknown skill "missing".*http-baseline.*service-discovery/);

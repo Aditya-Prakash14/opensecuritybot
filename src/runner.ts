@@ -4,7 +4,8 @@ import { lookup } from "node:dns/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendLedger } from "./ledger.js";
-import { normalizeOutput } from "./normalizers.js";
+import { NORMALIZERS, normalizeOutput } from "./normalizers.js";
+import { loadPluginNormalizers, type PluginNormalizer } from "./plugins.js";
 import { hostOf, isInScope } from "./scope-guard.js";
 import { renderArgs, type Skill } from "./skills.js";
 
@@ -114,6 +115,18 @@ export async function runSkill(opts: RunOptions, exec?: ExecFn): Promise<RunResu
   const records: Record<string, unknown>[] = [];
   let failedSteps = 0;
 
+  // Built-in parsers resolve directly; plugin names load VAPT_PLUGINS_DIR once, on first use.
+  let pluginNormalizers: Map<string, PluginNormalizer> | null = null;
+  const normalizeStep = async (parser: string, stdout: string): Promise<Record<string, unknown>[]> => {
+    if ((NORMALIZERS as readonly string[]).includes(parser)) return normalizeOutput(parser, stdout, target);
+    pluginNormalizers ??= await loadPluginNormalizers();
+    const normalizer = pluginNormalizers.get(parser);
+    if (!normalizer) {
+      throw new Error(`unknown normalizer "${parser}" — not built-in (${NORMALIZERS.join(", ")}) and not provided by VAPT_PLUGINS_DIR`);
+    }
+    return normalizer(stdout, target);
+  };
+
   for (let i = 1; i <= skill.steps.length; i++) {
     const step = skill.steps[i - 1]!;
     const argv = renderArgs(step.args, target);
@@ -143,7 +156,7 @@ export async function runSkill(opts: RunOptions, exec?: ExecFn): Promise<RunResu
       log(`step ${i} failed: ${res.stderr.slice(0, 200)}`);
       continue;
     }
-    records.push(...normalizeOutput(skill.parsers[i - 1]!, res.stdout, target));
+    records.push(...(await normalizeStep(skill.parsers[i - 1]!, res.stdout)));
   }
 
   if (records.length === 0) return { findingsCount: 0, failedSteps };
