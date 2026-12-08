@@ -56,7 +56,7 @@ interface SarifInvocation {
 }
 
 const SARIF_SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
-const INFORMATION_URI = "https://opensecuritybot.vercel.app";
+const INFORMATION_URI = "https://opensecuritybot.tech";
 
 const LEVELS = ["note", "note", "warning", "error", "error"] as const; // index = severityRank
 

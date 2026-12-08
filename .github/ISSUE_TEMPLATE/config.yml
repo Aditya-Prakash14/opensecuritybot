@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Aditya-Prakash14/opensecuritybot/security/advisories/new
     about: Report vulnerabilities privately — never in a public issue (see SECURITY.md).
   - name: Documentation
-    url: https://opensecuritybot.vercel.app
+    url: https://opensecuritybot.tech
     about: Install, configuration, CLI reference and design notes.

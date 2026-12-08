@@ -19,11 +19,11 @@ code, is the current bottleneck.
 ## Open release chores (do first)
 
 - [ ] Review and merge release PR **#11** (`chore(main): release opensecuritybot 0.6.0`)
-  - [ ] Delete the duplicated `scope-guard` changelog line (merge-commit artifact)
+  - [x] Delete the duplicated `scope-guard` changelog line (merge-commit artifact)
   - [ ] Merging publishes 0.6.0 to npm via the release → OIDC workflow
-- [ ] Triage dependabot PR **#10** (`commander`, `@types/node`) — merge or close
-- [ ] Decide the canonical homepage URL — repo field says `opensecuritybot.tech`,
-      README/docs say `opensecuritybot.vercel.app`; align both
+- [x] Triage dependabot PR **#10** (`commander`, `@types/node`) — merge or close
+- [x] Decide the canonical homepage URL — canonical is `opensecuritybot.tech`
+      (the `.vercel.app` domain now redirects to it); repo field, README and docs aligned
 - [ ] (Optional) Approve the `action_required` runs on the release PR so CI shows on it —
       `publish.yml` re-runs build + tests before publishing either way
 

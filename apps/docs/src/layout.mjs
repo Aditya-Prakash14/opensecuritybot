@@ -24,7 +24,7 @@ export function url(p = "/") {
 
 /** Absolute canonical URL for a site path: SITE_ORIGIN when set, the deployed site otherwise. */
 export function canonical(p = "/") {
-  const origin = (ORIGIN || "https://opensecuritybot.vercel.app").replace(/\/+$/, "");
+  const origin = (ORIGIN || "https://opensecuritybot.tech").replace(/\/+$/, "");
   return `${origin}${url(p)}`;
 }
 
