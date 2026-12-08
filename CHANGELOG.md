@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0](https://github.com/Aditya-Prakash14/opensecuritybot/compare/opensecuritybot-v0.5.2...opensecuritybot-v0.6.0) (2026-12-07)
 
+### Breaking
+
+- **Node.js:** the minimum supported version is now 22 — Node 20 reached end-of-life in
+  April 2026. CI runs the suite on Node 22, 24 and 26 (Linux) plus 26 (macOS).
+- **Scope:** a bare host now authorizes only itself. `acme.com` no longer matches
+  `app.acme.com`; add `*.acme.com` to keep subdomains in scope. Affected findings are
+  dropped as out of scope (fail closed), never processed by mistake.
+- **`.env`:** loaded only when `VAPT_LOAD_DOTENV=1` is exported. A `.env` in an untrusted
+  directory could redirect where findings are sent.
 
 ### Added
 
@@ -35,42 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * security hardening, triage trust, scan skills and TUI data (0.6 candidate) ([7a7b174](https://github.com/Aditya-Prakash14/opensecuritybot/commit/7a7b174cc2e2555ebc293ad16b1dad37e54b3dcc))
 * source-code audit via vendored attack-class knowledge ([23139bb](https://github.com/Aditya-Prakash14/opensecuritybot/commit/23139bb1106e48e7d5462ea67f373dda4677d2ab))
 * **web:** monorepo docs site in apps/docs with zero-dependency build ([f5d6231](https://github.com/Aditya-Prakash14/opensecuritybot/commit/f5d62313db77479e13c8de6664dc3e9b1f289b44))
-
-
-### Fixed
-
-* dedupe diff inputs, keep state files owner-only, render code literally ([#22](https://github.com/Aditya-Prakash14/opensecuritybot/issues/22)) ([c7fbdd4](https://github.com/Aditya-Prakash14/opensecuritybot/commit/c7fbdd4fc32a56b77ade5de307245bda27e9de46))
-* ensure .vercel directory is ignored in git ([738af66](https://github.com/Aditya-Prakash14/opensecuritybot/commit/738af66e820a50b94b397319a3a0262c23bab73c))
-* **sarif:** anchor network findings on a repo-relative path ([#24](https://github.com/Aditya-Prakash14/opensecuritybot/issues/24)) ([a2a4fb9](https://github.com/Aditya-Prakash14/opensecuritybot/commit/a2a4fb9bcb02aa6de5cde52b29383c7b5f225f75))
-* **sarif:** anchor network findings with a physical location for code scanning ([#23](https://github.com/Aditya-Prakash14/opensecuritybot/issues/23)) ([5de15b8](https://github.com/Aditya-Prakash14/opensecuritybot/commit/5de15b82095f18b82f030f479d85bf7d87ec0df9))
-* **scope-guard:** scope Windows drive-letter and UNC paths as paths ([c611244](https://github.com/Aditya-Prakash14/opensecuritybot/commit/c611244094ee684c6804bfac44a823601b90a0a1))
-* **skills:** resolve bundled skills relative to the package, not cwd ([dc9e0d7](https://github.com/Aditya-Prakash14/opensecuritybot/commit/dc9e0d7688be0d778d143b12529a9299485993da))
-* update contributing guidelines header for clarity ([2ae947f](https://github.com/Aditya-Prakash14/opensecuritybot/commit/2ae947fce949cb49cfe69abac9758b73c374e3b8))
-* update environment variable names for consistency and clarity ([6f9ddf2](https://github.com/Aditya-Prakash14/opensecuritybot/commit/6f9ddf2652829138861075c1d8e86848ce76596a))
-
-
-### Documentation
-
-* add roadmap and standardize community docs ([#13](https://github.com/Aditya-Prakash14/opensecuritybot/issues/13)) ([fecef29](https://github.com/Aditya-Prakash14/opensecuritybot/commit/fecef29f14bebee55d610071b4d62a6bee8d0903))
-* add the local models (Ollama) guide ([#35](https://github.com/Aditya-Prakash14/opensecuritybot/issues/35)) ([ac87309](https://github.com/Aditya-Prakash14/opensecuritybot/commit/ac873099fbe2b69aa7b3916dac96ed4cc9367594))
-* add the SARIF-to-report guide page ([#33](https://github.com/Aditya-Prakash14/opensecuritybot/issues/33)) ([b157f88](https://github.com/Aditya-Prakash14/opensecuritybot/commit/b157f886ff11c10ed2e997fa58030c9e5c3df9c7))
-* add the Windows setup page ([#38](https://github.com/Aditya-Prakash14/opensecuritybot/issues/38)) ([a8d9c7c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/a8d9c7cc3745e271f19daecff7d5e6b55dbb196a))
-* link the live documentation site ([9113a6c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/9113a6c0354333d56b73527a1e55cb75cc24681e))
-* note that release events run the workflow from the tagged commit ([270dc4c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/270dc4cddabe485b6fce5526cf25a9a1b546f020))
-
-## [Unreleased]
-
-### Breaking
-
-- **Node.js:** the minimum supported version is now 22 — Node 20 reached end-of-life in
-  April 2026. CI runs the suite on Node 22, 24 and 26 (Linux) plus 26 (macOS).
-- **Scope:** a bare host now authorizes only itself. `acme.com` no longer matches
-  `app.acme.com`; add `*.acme.com` to keep subdomains in scope. Affected findings are
-  dropped as out of scope (fail closed), never processed by mistake.
-- **`.env`:** loaded only when `VAPT_LOAD_DOTENV=1` is exported. A `.env` in an untrusted
-  directory could redirect where findings are sent.
-
-### Added
 
 - Secret redaction before any data reaches the LLM (`redactSecrets` in `src/agent-prompt.ts`).
 - `scope.json` `exclude` list (exclusions win everywhere) and `notBefore`/`notAfter` testing
@@ -121,15 +94,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/report` prints the provenance line (model, endpoint, prompt sha256) and warns when the ledger hash chain is broken.
 - `/findings` header adds `· N flagged` when any triaged result needs manual review.
 
-### Security
-
-- Every GitHub Actions workflow pins actions to a full commit SHA (kept current by
-  dependabot); CodeQL scans every push and PR, PRs get a dependency review, and each
-  release attaches a generated SPDX SBOM.
-- Terminal control characters are stripped from scanner data on load and from all LLM output.
-- `/load` keeps only valid triage results and user/assistant history turns.
-
 ### Fixed
+
+* dedupe diff inputs, keep state files owner-only, render code literally ([#22](https://github.com/Aditya-Prakash14/opensecuritybot/issues/22)) ([c7fbdd4](https://github.com/Aditya-Prakash14/opensecuritybot/commit/c7fbdd4fc32a56b77ade5de307245bda27e9de46))
+* ensure .vercel directory is ignored in git ([738af66](https://github.com/Aditya-Prakash14/opensecuritybot/commit/738af66e820a50b94b397319a3a0262c23bab73c))
+* **sarif:** anchor network findings on a repo-relative path ([#24](https://github.com/Aditya-Prakash14/opensecuritybot/issues/24)) ([a2a4fb9](https://github.com/Aditya-Prakash14/opensecuritybot/commit/a2a4fb9bcb02aa6de5cde52b29383c7b5f225f75))
+* **sarif:** anchor network findings with a physical location for code scanning ([#23](https://github.com/Aditya-Prakash14/opensecuritybot/issues/23)) ([5de15b8](https://github.com/Aditya-Prakash14/opensecuritybot/commit/5de15b82095f18b82f030f479d85bf7d87ec0df9))
+* **scope-guard:** scope Windows drive-letter and UNC paths as paths ([c611244](https://github.com/Aditya-Prakash14/opensecuritybot/commit/c611244094ee684c6804bfac44a823601b90a0a1))
+* **skills:** resolve bundled skills relative to the package, not cwd ([dc9e0d7](https://github.com/Aditya-Prakash14/opensecuritybot/commit/dc9e0d7688be0d778d143b12529a9299485993da))
+* update contributing guidelines header for clarity ([2ae947f](https://github.com/Aditya-Prakash14/opensecuritybot/commit/2ae947fce949cb49cfe69abac9758b73c374e3b8))
+* update environment variable names for consistency and clarity ([6f9ddf2](https://github.com/Aditya-Prakash14/opensecuritybot/commit/6f9ddf2652829138861075c1d8e86848ce76596a))
 
 - `vapt diff` writes the Markdown report to stdout whenever it is not saved with `--out`;
   previously it did so only with `-q`. The console summary now goes to stderr so stdout stays data-only.
@@ -149,6 +123,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed unused code: `WorkspaceInfo.hasFindings`/`createdAt`, the `prefixMarker` stream option,
   the duplicate `PARSER_NAMES` list (skills validate against `NORMALIZERS`) and the duplicate
   `hostPattern` parser. `npm run eval` moved to `src/eval.ts` so it is type-checked by the build.
+
+### Security
+
+- Every GitHub Actions workflow pins actions to a full commit SHA (kept current by
+  dependabot); CodeQL scans every push and PR, PRs get a dependency review, and each
+  release attaches a generated SPDX SBOM.
+- Terminal control characters are stripped from scanner data on load and from all LLM output.
+- `/load` keeps only valid triage results and user/assistant history turns.
+
+### Documentation
+
+* add roadmap and standardize community docs ([#13](https://github.com/Aditya-Prakash14/opensecuritybot/issues/13)) ([fecef29](https://github.com/Aditya-Prakash14/opensecuritybot/commit/fecef29f14bebee55d610071b4d62a6bee8d0903))
+* add the local models (Ollama) guide ([#35](https://github.com/Aditya-Prakash14/opensecuritybot/issues/35)) ([ac87309](https://github.com/Aditya-Prakash14/opensecuritybot/commit/ac873099fbe2b69aa7b3916dac96ed4cc9367594))
+* add the SARIF-to-report guide page ([#33](https://github.com/Aditya-Prakash14/opensecuritybot/issues/33)) ([b157f88](https://github.com/Aditya-Prakash14/opensecuritybot/commit/b157f886ff11c10ed2e997fa58030c9e5c3df9c7))
+* add the Windows setup page ([#38](https://github.com/Aditya-Prakash14/opensecuritybot/issues/38)) ([a8d9c7c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/a8d9c7cc3745e271f19daecff7d5e6b55dbb196a))
+* link the live documentation site ([9113a6c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/9113a6c0354333d56b73527a1e55cb75cc24681e))
+* note that release events run the workflow from the tagged commit ([270dc4c](https://github.com/Aditya-Prakash14/opensecuritybot/commit/270dc4cddabe485b6fce5526cf25a9a1b546f020))
 
 ## [0.5.2] - 2026-10-17
 
@@ -189,6 +180,5 @@ First functional public release on npm. (An earlier accidental placeholder,
 - Workspace names are validated before use in paths.
 - Scan runner refuses cloud metadata endpoints even when listed in scope.
 
-[Unreleased]: https://github.com/Aditya-Prakash14/opensecuritybot/compare/v0.5.2...HEAD
 [0.5.2]: https://github.com/Aditya-Prakash14/opensecuritybot/compare/v0.5.0...v0.5.2
 [0.5.0]: https://github.com/Aditya-Prakash14/opensecuritybot/releases/tag/v0.5.0
