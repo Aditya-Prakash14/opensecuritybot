@@ -4,7 +4,7 @@
 
 **VAPT-Agent — the reasoning layer between your scanner and your report.**
 
-![version](https://img.shields.io/badge/version-0.5.2-blue) <!-- x-release-please-version -->
+![version](https://img.shields.io/badge/version-0.6.0) <!-- x-release-please-version -->
 [![npm](https://img.shields.io/npm/v/opensecuritybot.svg)](https://www.npmjs.com/package/opensecuritybot)
 [![CI](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/ci.yml/badge.svg)](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/codeql.yml/badge.svg)](https://github.com/Aditya-Prakash14/opensecuritybot/actions/workflows/codeql.yml)
