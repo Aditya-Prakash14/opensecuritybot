@@ -43,7 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * ensure .vercel directory is ignored in git ([738af66](https://github.com/Aditya-Prakash14/opensecuritybot/commit/738af66e820a50b94b397319a3a0262c23bab73c))
 * **sarif:** anchor network findings on a repo-relative path ([#24](https://github.com/Aditya-Prakash14/opensecuritybot/issues/24)) ([a2a4fb9](https://github.com/Aditya-Prakash14/opensecuritybot/commit/a2a4fb9bcb02aa6de5cde52b29383c7b5f225f75))
 * **sarif:** anchor network findings with a physical location for code scanning ([#23](https://github.com/Aditya-Prakash14/opensecuritybot/issues/23)) ([5de15b8](https://github.com/Aditya-Prakash14/opensecuritybot/commit/5de15b82095f18b82f030f479d85bf7d87ec0df9))
-* **scope-guard:** scope Windows drive-letter and UNC paths as paths ([eacbc70](https://github.com/Aditya-Prakash14/opensecuritybot/commit/eacbc7048a25c5e96f0123c2700973ad84a521bc))
 * **scope-guard:** scope Windows drive-letter and UNC paths as paths ([c611244](https://github.com/Aditya-Prakash14/opensecuritybot/commit/c611244094ee684c6804bfac44a823601b90a0a1))
 * **skills:** resolve bundled skills relative to the package, not cwd ([dc9e0d7](https://github.com/Aditya-Prakash14/opensecuritybot/commit/dc9e0d7688be0d778d143b12529a9299485993da))
 * update contributing guidelines header for clarity ([2ae947f](https://github.com/Aditya-Prakash14/opensecuritybot/commit/2ae947fce949cb49cfe69abac9758b73c374e3b8))
