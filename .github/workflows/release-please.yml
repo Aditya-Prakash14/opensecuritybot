@@ -20,5 +20,10 @@ jobs:
       # publish.yml (release event + OIDC). See RELEASING.md.
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
+          # GitHub suppresses events raised by the Actions token, so a Release created
+          # with GITHUB_TOKEN does not fire publish.yml. Set a RELEASE_PLEASE_TOKEN
+          # secret (fine-grained PAT: Contents + Pull requests, write) to publish
+          # automatically; without it we fall back to the default token.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json

@@ -16,6 +16,14 @@ Review the proposed version and changelog in the release PR that release-please 
   drift. release-please updates both via their `x-release-please-version` markers.
 - First release after adopting release-please: fold the manual `[Unreleased]` notes into
   the proposed entry and delete the `[Unreleased]` section.
+- Merging creates the tag and GitHub release. A Release created with the Actions token does
+  **not** fire `publish.yml` (GitHub suppresses events raised by `GITHUB_TOKEN`), so set a
+  `RELEASE_PLEASE_TOKEN` repo secret — a fine-grained PAT with **Contents** and **Pull
+  requests: write** — to publish automatically. Without it, trigger the publish yourself:
+
+  ```sh
+  gh workflow run publish.yml --ref opensecuritybot-vX.Y.Z
+  ```
 
 ## 2. Build and test
 
@@ -86,3 +94,8 @@ npx opensecuritybot skills
   - `E401` / `ENEEDAUTH` — expired or missing token.
   - `EOTP` — npm wants a 2FA one-time password; run `npm login`.
   - `E409` — that version already exists; bump the version.
+  - `E404` on `PUT /opensecuritybot` — the OIDC token was issued (provenance is signed) but
+    npm rejected the write. This almost always means the **Trusted Publisher** config does
+    not match — fix it on npmjs.com → `opensecuritybot` → Settings → Trusted Publisher →
+    GitHub Actions (owner `Aditya-Prakash14`, repository `opensecuritybot`, workflow
+    `publish.yml`).
