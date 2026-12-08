@@ -217,7 +217,7 @@ steps:
 
 The action triages, fails the job on severity (exit `2`), and uploads SARIF to code
 scanning. Inputs: `findings`, `scope`, `fail-on`, `sarif`, `args`. See the
-[CI guide](https://opensecuritybot.vercel.app/docs/ci/) for the full workflow and behavior.
+[CI guide](https://opensecuritybot.tech/docs/ci/) for the full workflow and behavior.
 
 ## Scan skills
 
@@ -285,7 +285,7 @@ gate its own design says to include in every hunting prompt. `audit-mode`,
 `validation-rules` and `attack-classes` are always sent; up to three companion packs are
 added when the source matches their vocabulary. See `skills/audit/NOTICE.txt` for exactly
 what was vendored and what was deliberately left out, and
-[docs/code-audit](https://opensecuritybot.vercel.app/docs/code-audit/) for the full guide.
+[docs/code-audit](https://opensecuritybot.tech/docs/code-audit/) for the full guide.
 
 An audit needs no scope file to run (it touches no target), but its findings only reach the
 model once the audited path is a target in `scope.json` — path targets match the exact
@@ -473,7 +473,7 @@ cannot drive your terminal.
 
 ## Documentation site
 
-Live at **[opensecuritybot.vercel.app](https://opensecuritybot.vercel.app)**.
+Live at **[opensecuritybot.tech](https://opensecuritybot.tech)**.
 
 The website lives in `apps/docs/` — a zero-dependency static build of these docs with a
 dark terminal theme, served with no framework and no runtime dependencies.

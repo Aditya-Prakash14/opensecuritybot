@@ -11,7 +11,7 @@ FROM node:22-alpine
 LABEL org.opencontainers.image.title="opensecuritybot" \
       org.opencontainers.image.description="VAPT-Agent — local CLI that triages, explains and reports scanner findings" \
       org.opencontainers.image.source="https://github.com/Aditya-Prakash14/opensecuritybot" \
-      org.opencontainers.image.url="https://opensecuritybot.vercel.app" \
+      org.opencontainers.image.url="https://opensecuritybot.tech" \
       org.opencontainers.image.licenses="MIT"
 
 ENV NODE_ENV=production
