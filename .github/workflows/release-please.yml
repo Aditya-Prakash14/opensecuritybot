@@ -18,7 +18,7 @@ jobs:
     steps:
       # Merging the release PR creates the tag + GitHub release, which triggers
       # publish.yml (release event + OIDC). See RELEASING.md.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
         with:
           # GitHub suppresses events raised by the Actions token, so a Release created
           # with GITHUB_TOKEN does not fire publish.yml. Set a RELEASE_PLEASE_TOKEN
